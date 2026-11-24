@@ -19,6 +19,7 @@ interface JudgeInfoCommon<TestcaseConfig extends TestcaseConfigCommon> {
   runSamples?: boolean;
   timeLimit?: number;
   memoryLimit?: number;
+  fullScore?: number;
   subtasks: {
     timeLimit?: number;
     memoryLimit?: number;
@@ -78,18 +79,20 @@ export async function runCommonTask<
 
   const { samples } = task.extraInfo;
 
-  const sumSpecfiedPercentagePointsForSubtasks = judgeInfo.subtasks
-    .map(testcase => testcase.points)
+  const fullScore = judgeInfo.fullScore ?? 100;
+
+  const sumSpecifiedPointsForSubtasks = judgeInfo.subtasks
+    .map(subtask => subtask.points)
     .filter(x => x != null)
     .reduce((s, x) => s + x, 0);
-  const countUnspecfiedPercentagePointsForSubtasks = judgeInfo.subtasks.filter(
-    testcase => testcase.points == null
-  ).length;
-  const defaultPercentagePointsForSubtasks =
-    (100 - sumSpecfiedPercentagePointsForSubtasks) / countUnspecfiedPercentagePointsForSubtasks;
+  const countUnspecifiedPointsForSubtasks = judgeInfo.subtasks.filter(subtask => subtask.points == null).length;
+  const defaultPointsForSubtasks =
+    countUnspecifiedPointsForSubtasks > 0
+      ? (fullScore - sumSpecifiedPointsForSubtasks) / countUnspecifiedPointsForSubtasks
+      : 0;
 
   const subtaskFullScores = judgeInfo.subtasks.map(subtask =>
-    subtask.points != null ? subtask.points : defaultPercentagePointsForSubtasks
+    subtask.points != null ? subtask.points : defaultPointsForSubtasks
   );
 
   const runSamples = !!(
@@ -169,68 +172,73 @@ export async function runCommonTask<
   }
 
   const subtaskOrder = getSubtaskOrder(judgeInfo);
-  const subtaskScores: number[] = new Array(subtaskOrder.length);
+  const subtaskRatios: number[] = new Array(subtaskOrder.length);
   let totalScore = 0;
   for (const subtaskIndex of subtaskOrder) {
     const subtask = judgeInfo.subtasks[subtaskIndex];
+    const subtaskFullScore = subtaskFullScores[subtaskIndex];
 
     // If samples failed, skip all subtasks
     // If any of a subtask's dependencies failed, skip it
     if (
       samplesFailed ||
-      (Array.isArray(subtask.dependencies) && subtask.dependencies.some(i => Math.round(subtaskScores[i]) === 0))
+      (Array.isArray(subtask.dependencies) && subtask.dependencies.some(i => subtaskRatios[i] === 0))
     ) {
       // Skip
       task.events.subtaskScoreUpdated(subtaskIndex, 0);
       for (const i of subtask.testcases.keys()) {
         task.events.testcaseFinished(subtaskIndex, i, null);
       }
-      subtaskScores[subtaskIndex] = 0;
+      subtaskRatios[subtaskIndex] = 0;
       continue;
     }
 
-    const sumSpecfiedPercentagePointsForTestcases = subtask.testcases
+    const sumSpecifiedPointsForTestcases = subtask.testcases
       .map(testcase => testcase.points)
       .filter(x => x != null)
       .reduce((s, x) => s + x, 0);
-    const countUnspecfiedPercentagePointsForTestcases = subtask.testcases.filter(
-      testcase => testcase.points == null
-    ).length;
-    const defaultPercentagePointsForTestcases =
-      (100 - sumSpecfiedPercentagePointsForTestcases) / countUnspecfiedPercentagePointsForTestcases;
+    const countUnspecifiedPointsForTestcases = subtask.testcases.filter(testcase => testcase.points == null).length;
+    const defaultPointsForTestcases =
+      countUnspecifiedPointsForTestcases > 0
+        ? (subtaskFullScore - sumSpecifiedPointsForTestcases) / countUnspecifiedPointsForTestcases
+        : 0;
 
     const normalizedTestcases = subtask.testcases.map(testcase => ({
       ...testcase,
-      points: testcase.points == null ? defaultPercentagePointsForTestcases : testcase.points,
+      points: testcase.points == null ? defaultPointsForTestcases : testcase.points,
       timeLimit: testcase.timeLimit || subtask.timeLimit || judgeInfo.timeLimit,
       memoryLimit: testcase.memoryLimit || subtask.memoryLimit || judgeInfo.memoryLimit
     }));
 
-    let subtaskScore = 0;
-    if (subtask.scoringType !== "Sum") subtaskScore = 100;
+    let subtaskActualScore = 0;
+    let subtaskRatio = subtask.scoringType === "Sum" ? 0 : 100;
 
     let results: TestcaseResult[];
     if (subtask.scoringType === "Sum") {
       results = await Promise.all(
         normalizedTestcases.map(async (testcase, i) => {
           const result = await runTestcaseQueued(null, null, subtaskIndex, i, testcase);
-          subtaskScore += (result.score * normalizedTestcases[i].points) / 100;
-          task.events.subtaskScoreUpdated(subtaskIndex, subtaskScore);
+          subtaskActualScore += (result.score * normalizedTestcases[i].points) / 100;
+          task.events.subtaskScoreUpdated(subtaskIndex, subtaskActualScore);
           return result;
         })
       );
+      if (subtaskFullScore > 0) subtaskRatio = (subtaskActualScore / subtaskFullScore) * 100;
+      else subtaskRatio = results.every(r => r.status === "Accepted") ? 100 : 0;
     } else {
       results = [];
       for (const i of normalizedTestcases.keys()) {
         const testcase = normalizedTestcases[i];
 
-        if (Math.round(subtaskScore) === 0) {
+        // Even a small positive ratio can still contribute points on a high-value problem.
+        if (subtaskRatio === 0) {
           task.events.testcaseFinished(subtaskIndex, i, null);
         } else {
           const result = await runTestcaseQueued(null, null, subtaskIndex, i, testcase);
-          if (subtask.scoringType === "GroupMin") subtaskScore = Math.min(subtaskScore, result.score);
-          else subtaskScore = (subtaskScore * result.score) / 100;
-          task.events.subtaskScoreUpdated(subtaskIndex, subtaskScore);
+          if (subtask.scoringType === "GroupMin") subtaskRatio = Math.min(subtaskRatio, result.score);
+          else subtaskRatio = (subtaskRatio * result.score) / 100;
+          subtaskActualScore = (subtaskRatio * subtaskFullScore) / 100;
+          task.events.subtaskScoreUpdated(subtaskIndex, subtaskActualScore);
           results.push(result);
         }
       }
@@ -245,12 +253,12 @@ export async function runCommonTask<
       }
     }
 
-    subtaskScores[subtaskIndex] = subtaskScore;
-    totalScore += (subtaskScore * subtaskFullScores[subtaskIndex]) / 100;
+    subtaskRatios[subtaskIndex] = subtaskRatio;
+    totalScore += subtaskActualScore;
   }
 
-  const roundedScore = totalScore > 100 ? 100 : Math.round(totalScore);
-  if (firstNonAcceptedStatus === null && roundedScore !== 100) {
+  const roundedScore = totalScore > fullScore ? fullScore : Math.round(totalScore);
+  if (firstNonAcceptedStatus === null && roundedScore !== fullScore) {
     // This shouldn't happen
     throw new Error("Couldn't determine submission result status");
   } else if (firstNonAcceptedStatus === null) {

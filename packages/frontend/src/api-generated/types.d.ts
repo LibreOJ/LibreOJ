@@ -681,6 +681,7 @@ declare namespace ApiTypes {
     id: number;
     displayId?: number;
     type: "Traditional" | "Interaction" | "SubmitAnswer";
+    fullScore: number;
     isPublic: boolean;
     publicTime: string; // date-time
     ownerId: number;
@@ -870,7 +871,8 @@ declare namespace ApiTypes {
     error?: "NO_SUCH_PROBLEM" | "PERMISSION_DENIED" | "TAKE_TOO_MANY";
     submissions?: ApiTypes.SubmissionMetaDto[];
     count?: number;
-    scores?: number[];
+    scores?: { [key: string]: number };
+    fullScore?: number;
   }
   export interface QueryUserMigrationInfoRequestDto {
     email?: string;

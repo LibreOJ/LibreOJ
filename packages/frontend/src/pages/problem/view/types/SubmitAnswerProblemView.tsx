@@ -79,6 +79,7 @@ let SubmitAnswerProblemSubmitView: React.FC<SubmitAnswerProblemSubmitViewProps> 
     <>
       <SubmitViewFrame
         {...props}
+        fullScore={props.judgeInfo.fullScore}
         onGetSubmitFile={onGetSubmitFile}
         showSkipSamples={false}
         mainContent={

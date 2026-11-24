@@ -7,9 +7,12 @@ import style from "./MetaEditor.module.less";
 import { useLocalizer } from "@/utils/hooks";
 import { JudgeInfoProcessor, EditorComponentProps } from "./interface";
 
+const MAX_FULL_SCORE = 100000;
+
 export interface JudgeInfoWithMeta {
   timeLimit?: number;
   memoryLimit?: number;
+  fullScore?: number;
   fileIo?: {
     inputFilename: string;
     outputFilename: string;
@@ -68,6 +71,25 @@ let MetaEditor: React.FC<MetaEditorProps> = props => {
             </Form.Field>
           </Form.Group>
         )}
+        <Form.Group>
+          <Form.Field width={8}>
+            <label>{_(".meta.full_score")}</label>
+            <Input
+              className={style.labeledInput}
+              placeholder="100"
+              value={judgeInfo.fullScore == null ? "" : judgeInfo.fullScore}
+              label="pts"
+              labelPosition="right"
+              icon="trophy"
+              iconPosition="left"
+              onChange={(e, { value }) =>
+                (value === "" ||
+                  (Number.isSafeInteger(Number(value)) && Number(value) >= 1 && Number(value) <= MAX_FULL_SCORE)) &&
+                props.onUpdateJudgeInfo({ fullScore: value === "" ? null : Number(value) })
+              }
+            />
+          </Form.Field>
+        </Form.Group>
         {props.options.enableFileIo && judgeInfo.fileIo && (
           <Form.Group>
             <Form.Field width={8}>
@@ -136,6 +158,10 @@ const judgeInfoProcessor: JudgeInfoProcessor<JudgeInfoWithMeta, MetaEditorOption
     return {
       timeLimit: options.enableTimeMemoryLimit && Number.isSafeInteger(raw.timeLimit) ? raw.timeLimit : null,
       memoryLimit: options.enableTimeMemoryLimit && Number.isSafeInteger(raw.memoryLimit) ? raw.memoryLimit : null,
+      fullScore:
+        Number.isSafeInteger(raw.fullScore) && raw.fullScore > 0 && raw.fullScore <= MAX_FULL_SCORE
+          ? raw.fullScore
+          : null,
       fileIo:
         options.enableFileIo &&
         raw.fileIo &&
@@ -154,6 +180,7 @@ const judgeInfoProcessor: JudgeInfoProcessor<JudgeInfoWithMeta, MetaEditorOption
       delete judgeInfo.timeLimit;
       delete judgeInfo.memoryLimit;
     }
+    if (judgeInfo.fullScore == null || judgeInfo.fullScore === 100) delete judgeInfo.fullScore;
     if (!judgeInfo.runSamples) delete judgeInfo.runSamples;
     if (!judgeInfo.fileIo) delete judgeInfo.fileIo;
   }

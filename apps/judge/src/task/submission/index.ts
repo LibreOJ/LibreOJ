@@ -265,7 +265,7 @@ export default async function onSubmission<JudgeInfo, SubmissionContent, Testcas
       },
       subtaskScoreUpdated(subtaskIndex, newScore) {
         if (finished) return;
-        progress.subtasks[subtaskIndex].score = (newScore * progress.subtasks[subtaskIndex].fullScore) / 100;
+        progress.subtasks[subtaskIndex].score = newScore;
         reportRunningProgress();
       },
       finished(status, score) {

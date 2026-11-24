@@ -34,6 +34,9 @@ export class ProblemEntity {
   @Column({ type: "enum", enum: ProblemType })
   type: ProblemType;
 
+  @Column({ type: "integer", default: 100 })
+  fullScore: number;
+
   @Column({ type: "boolean" })
   isPublic: boolean;
 

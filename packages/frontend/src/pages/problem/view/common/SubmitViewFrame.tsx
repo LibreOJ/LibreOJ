@@ -17,6 +17,7 @@ interface SubmitViewFrameProps {
 
   inSubmitView: boolean;
   pendingSubmit: boolean;
+  fullScore?: number;
   lastSubmission: ApiTypes.ProblemLastSubmissionDto;
   submissionContent: unknown;
   onCloseSubmitView: () => void;
@@ -61,7 +62,7 @@ let SubmitViewFrame: React.FC<SubmitViewFrameProps> = props => {
               <StatusText status={props.lastSubmission.lastSubmission.status} />
             </Link>
             <Link className={style.scoreText} href={`/s/${props.lastSubmission.lastSubmission.id}`}>
-              <ScoreText score={props.lastSubmission.lastSubmission.score || 0} />
+              <ScoreText score={props.lastSubmission.lastSubmission.score || 0} fullScore={props.fullScore} />
             </Link>
           </div>
         )}

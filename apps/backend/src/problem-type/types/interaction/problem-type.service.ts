@@ -127,6 +127,7 @@ export class ProblemTypeInteractionService
     restrictProperties(judgeInfo, [
       "timeLimit",
       "memoryLimit",
+      "fullScore",
       "runSamples",
       "subtasks",
       "interactor",

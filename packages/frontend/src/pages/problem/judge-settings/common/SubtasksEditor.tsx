@@ -40,6 +40,7 @@ interface Subtask {
 export interface JudgeInfoWithSubtasks {
   timeLimit: number;
   memoryLimit: number;
+  fullScore?: number;
   subtasks: Subtask[];
 }
 
@@ -69,7 +70,9 @@ interface SubtaskEditorTastcaseItemProps {
   testcaseCount: number;
   testcase: Testcase;
 
-  defaultPercentagePoints: number;
+  subtaskFullScore: number;
+  isSumScoring: boolean;
+  defaultPoints: number;
   defaultTimeLimit: number;
   defaultMemoryLimit: number;
 
@@ -164,15 +167,17 @@ let SubtaskEditorTastcaseItem: React.FC<SubtaskEditorTastcaseItemProps> = props 
         }
         attached
       >
-        <Menu.Item className={style.itemTestcaseScore}>
+        <Menu.Item className={style.itemTestcaseScore} title={_(".subtasks.points")}>
           <Input
             transparent
-            placeholder={props.defaultPercentagePoints}
-            value={props.testcase.points == null ? "" : props.testcase.points}
-            disabled={props.testcaseCount === 1}
-            icon="percent"
+            placeholder={props.isSumScoring ? String(Math.round(props.defaultPoints * 100) / 100) : "-"}
+            value={!props.isSumScoring || props.testcase.points == null ? "" : props.testcase.points}
+            disabled={!props.isSumScoring || props.testcaseCount === 1}
             onChange={(e, { value }) =>
-              (value === "" || (Number.isSafeInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 100)) &&
+              (value === "" ||
+                (Number.isSafeInteger(Number(value)) &&
+                  Number(value) >= 0 &&
+                  Number(value) <= props.subtaskFullScore + 1e-6)) &&
               props.onUpdate({ points: value === "" ? null : Number(value) })
             }
           />
@@ -268,7 +273,8 @@ interface SubtaskEditorProps {
   subtaskCount: number;
   subtask: Subtask;
 
-  defaultPercentagePoints: number;
+  fullScore: number;
+  defaultPoints: number;
   defaultTimeLimit: number;
   defaultMemoryLimit: number;
 
@@ -293,15 +299,16 @@ let SubtaskEditor: React.FC<SubtaskEditorProps> = props => {
 
   const refOptionsButton = useRef(null);
 
-  const sumSpecfiedPercentagePoints = props.subtask.testcases
+  const subtaskFullScore = props.subtask.points != null ? props.subtask.points : props.defaultPoints;
+  const sumSpecifiedPoints = props.subtask.testcases
     .map(testcase => testcase.points)
     .filter(x => x != null)
     .reduce((sum, x) => sum + x, 0);
-  const countUnspecfiedPercentagePoints = props.subtask.testcases.filter(testcase => testcase.points == null).length;
-  const defaultPercentagePoints =
-    (sumSpecfiedPercentagePoints > 100
-      ? 0
-      : Math.round((100 - sumSpecfiedPercentagePoints) / countUnspecfiedPercentagePoints)) || 0;
+  const countUnspecifiedPoints = props.subtask.testcases.filter(testcase => testcase.points == null).length;
+  const defaultTestcasePoints =
+    countUnspecifiedPoints > 0 && sumSpecifiedPoints <= subtaskFullScore + 1e-6
+      ? Math.max(0, (subtaskFullScore - sumSpecifiedPoints) / countUnspecifiedPoints)
+      : 0;
 
   const [autoAddTestcaseRegexForInput, setAutoAddTestcaseRegexForInput] = useState("");
   const [autoAddTestcaseRegexForOutput, setAutoAddTestcaseRegexForOutput] = useState("");
@@ -710,15 +717,14 @@ let SubtaskEditor: React.FC<SubtaskEditorProps> = props => {
             </>
           )}
           {props.subtaskCount > 1 && (
-            <Menu.Item className={style.itemSubtaskScore}>
+            <Menu.Item className={style.itemSubtaskScore} title={_(".subtasks.points")}>
               <Input
                 transparent
-                placeholder={props.defaultPercentagePoints}
+                placeholder={String(Math.round(props.defaultPoints * 100) / 100)}
                 value={props.subtask.points == null ? "" : props.subtask.points}
-                icon="percent"
                 onChange={(e, { value }) =>
                   (value === "" ||
-                    (Number.isSafeInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 100)) &&
+                    (Number.isSafeInteger(Number(value)) && Number(value) >= 0 && Number(value) <= props.fullScore)) &&
                   props.onUpdate({ points: value === "" ? null : Number(value) })
                 }
               />
@@ -812,7 +818,9 @@ let SubtaskEditor: React.FC<SubtaskEditorProps> = props => {
             testcaseIndex={testcaseIndex}
             testcaseCount={props.subtask.testcases.length}
             testcase={testcase}
-            defaultPercentagePoints={defaultPercentagePoints}
+            subtaskFullScore={subtaskFullScore}
+            isSumScoring={props.subtask.scoringType === SubtaskScoringType.Sum}
+            defaultPoints={defaultTestcasePoints}
             defaultTimeLimit={props.subtask.timeLimit != null ? props.subtask.timeLimit : props.defaultTimeLimit}
             defaultMemoryLimit={
               props.subtask.memoryLimit != null ? props.subtask.memoryLimit : props.defaultMemoryLimit
@@ -876,15 +884,16 @@ let SubtasksEditor: React.FC<SubtasksEditorProps> = props => {
   );
 
   // For manual subtask editor
-  const sumSpecfiedPercentagePoints = (judgeInfo.subtasks || [])
+  const fullScore = judgeInfo.fullScore || 100;
+  const sumSpecifiedPoints = (judgeInfo.subtasks || [])
     .map(subtask => subtask.points)
     .filter(x => x != null)
     .reduce((sum, x) => sum + x, 0);
-  const countUnspecfiedPercentagePoints = (judgeInfo.subtasks || []).filter(subtask => subtask.points == null).length;
-  const defaultPercentagePoints =
-    (sumSpecfiedPercentagePoints > 100
-      ? 0
-      : Math.round((100 - sumSpecfiedPercentagePoints) / countUnspecfiedPercentagePoints)) || 0;
+  const countUnspecifiedPoints = (judgeInfo.subtasks || []).filter(subtask => subtask.points == null).length;
+  const defaultSubtaskPoints =
+    countUnspecifiedPoints > 0 && sumSpecifiedPoints <= fullScore
+      ? (fullScore - sumSpecifiedPoints) / countUnspecifiedPoints
+      : 0;
 
   function updateSubtasks($spec: Spec<Subtask[]>) {
     props.onUpdateJudgeInfo({ subtasks: update(judgeInfo.subtasks, $spec) });
@@ -1072,7 +1081,8 @@ let SubtasksEditor: React.FC<SubtasksEditorProps> = props => {
               subtaskIndex={index}
               subtaskCount={judgeInfo.subtasks.length}
               subtask={subtask}
-              defaultPercentagePoints={defaultPercentagePoints}
+              fullScore={fullScore}
+              defaultPoints={defaultSubtaskPoints}
               defaultTimeLimit={judgeInfo.timeLimit}
               defaultMemoryLimit={judgeInfo.memoryLimit}
               onUpdate={updateInfo => onUpdateSubtask(index, updateInfo)}
@@ -1141,7 +1151,7 @@ const judgeInfoProcessor: JudgeInfoProcessor<JudgeInfoWithSubtasks, SubtasksEdit
                 uuid: uuid(),
                 scoringType:
                   rawSubtask.scoringType in SubtaskScoringType ? rawSubtask.scoringType : SubtaskScoringType.Sum,
-                points: Number.isSafeInteger(rawSubtask.points) && raw.subtasks.length > 1 ? rawSubtask.points : null,
+                points: Number.isFinite(rawSubtask.points) && raw.subtasks.length > 1 ? rawSubtask.points : null,
                 timeLimit:
                   options.enableTimeMemoryLimit && Number.isSafeInteger(rawSubtask.timeLimit)
                     ? rawSubtask.timeLimit
@@ -1173,7 +1183,7 @@ const judgeInfoProcessor: JudgeInfoProcessor<JudgeInfoWithSubtasks, SubtasksEdit
                             ? rawTestcase.userOutputFilename
                             : "",
                         points:
-                          Number.isSafeInteger(rawTestcase.points) && rawSubtask.testcases.length > 0
+                          Number.isFinite(rawTestcase.points) && rawSubtask.testcases.length > 0
                             ? rawTestcase.points
                             : null,
                         timeLimit:
@@ -1194,13 +1204,13 @@ const judgeInfoProcessor: JudgeInfoProcessor<JudgeInfoWithSubtasks, SubtasksEdit
     if (judgeInfo.subtasks) {
       for (const subtask of judgeInfo.subtasks) {
         delete subtask.uuid;
-        if (subtask.points == null) delete subtask.points;
+        if (judgeInfo.subtasks.length === 1 || subtask.points == null) delete subtask.points;
         if (!options.enableTimeMemoryLimit || subtask.timeLimit == null) delete subtask.timeLimit;
         if (!options.enableTimeMemoryLimit || subtask.memoryLimit == null) delete subtask.memoryLimit;
         if (subtask.dependencies == null || subtask.dependencies.length === 0) delete subtask.dependencies;
         for (const testcase of subtask.testcases) {
           delete testcase.uuid;
-          if (testcase.points == null) delete testcase.points;
+          if (subtask.scoringType !== SubtaskScoringType.Sum || testcase.points == null) delete testcase.points;
 
           if (!options.enableInputFile) delete testcase.inputFile;
           else if (!testcase.inputFile) testcase.inputFile = null;

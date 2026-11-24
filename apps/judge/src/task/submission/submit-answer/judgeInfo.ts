@@ -24,6 +24,11 @@ export interface TestcaseConfig {
 
 export interface JudgeInfoSubmitAnswer {
   /*
+   * The full score of this problem (defaults to 100)
+   */
+  fullScore?: number;
+
+  /*
    * There could be multiple subtasks in a problem
    * Each subtask contains some testcases
    */

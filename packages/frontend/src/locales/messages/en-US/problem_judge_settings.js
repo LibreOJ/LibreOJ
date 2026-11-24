@@ -29,12 +29,16 @@ return {
       NO_TESTCASES: "No testcases.",
       SUBTASK_HAS_NO_TESTCASES: "Subtask {1} has no testcases.",
       INVALID_SCORING_TYPE: "Unknown error.",
-      INVALID_POINTS_SUBTASK: "Subtask {1}'s percentage points {2} is invalid.",
-      INVALID_POINTS_TESTCASE: "Subtask {1}'s testcase {2}'s percentage points {2} is invalid.",
-      POINTS_SUM_UP_TO_LARGER_THAN_100_SUBTASKS:
-        "The sum of all subtasks' points is {1}, exceeding the full points 100.",
-      POINTS_SUM_UP_TO_LARGER_THAN_100_TESTCASES:
-        "The sum of subtask {1}'s all testcases' points is {2}, exceeding the full points 100.",
+      INVALID_FULL_SCORE: "The full score {1} is invalid.",
+      INVALID_POINTS_SUBTASK: "Subtask {1}'s points {2} is invalid.",
+      INVALID_POINTS_TESTCASE: "Subtask {1}'s testcase {2}'s points {3} is invalid.",
+      POINTS_SUM_UP_TO_LARGER_THAN_FULL_SCORE_SUBTASKS:
+        "The sum of all subtasks' points is {1}, exceeding the full score {2}.",
+      POINTS_SUM_LESS_THAN_FULL_SCORE_SUBTASKS: "The sum of all subtasks' points is {1}, less than the full score {2}.",
+      POINTS_SUM_UP_TO_LARGER_THAN_SUBTASK_TESTCASES:
+        "The sum of subtask {1}'s testcases' points is {2}, exceeding the subtask full score {3}.",
+      POINTS_SUM_LESS_THAN_SUBTASK_TESTCASES:
+        "The sum of subtask {1}'s testcases' points is {2}, less than the subtask full score {3}.",
       INVALID_DEPENDENCY: "Subtask {1}'s dependency subtask ID {2} is invalid",
       NO_SUCH_INPUT_FILE: "Input file {3} referenced by subtask {1}'s testcase {2} doesn't exist.",
       NO_SUCH_OUTPUT_FILE: "Output file {3} referenced by subtask {1}'s testcase {2} doesn't exist.",
@@ -82,6 +86,7 @@ return {
   meta: {
     time_limit: "Time limit",
     memory_limit: "Memory limit",
+    full_score: "Full score",
     input_file: "Input file",
     output_file: "Output file",
     use_standard_io: "Use standard IO",
@@ -137,6 +142,7 @@ return {
     auto_testcases_no_output: "Detect testcases from testdata files (Match <code>.in</code> files automatically)",
     cannot_detect_testcases_from_testdata: "Cannot detect testcases from testdata",
     subtask: "Subtask",
+    points: "Points",
     single_subtask: "Single Subtask",
     subtask_testcases_count: "{count} Cases",
     subtask_type: {

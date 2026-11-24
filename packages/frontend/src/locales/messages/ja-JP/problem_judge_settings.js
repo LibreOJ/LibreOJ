@@ -31,12 +31,17 @@ return {
       NO_TESTCASES: "[TBT] No testcases.",
       SUBTASK_HAS_NO_TESTCASES: "[TBT] Subtask {1} has no testcases.",
       INVALID_SCORING_TYPE: "[TBT] Unknown error.",
-      INVALID_POINTS_SUBTASK: "[TBT] Subtask {1}'s percentage points {2} is invalid.",
-      INVALID_POINTS_TESTCASE: "[TBT] Subtask {1}'s testcase {2}'s percentage points {2} is invalid.",
-      POINTS_SUM_UP_TO_LARGER_THAN_100_SUBTASKS:
-        "[TBT] The sum of all subtasks' points is {1}, exceeding the full points 100.",
-      POINTS_SUM_UP_TO_LARGER_THAN_100_TESTCASES:
-        "[TBT] The sum of subtask {1}'s all testcases' points is {2}, exceeding the full points 100.",
+      INVALID_FULL_SCORE: "[TBT] The full score {1} is invalid.",
+      INVALID_POINTS_SUBTASK: "[TBT] Subtask {1}'s points {2} is invalid.",
+      INVALID_POINTS_TESTCASE: "[TBT] Subtask {1}'s testcase {2}'s points {3} is invalid.",
+      POINTS_SUM_UP_TO_LARGER_THAN_FULL_SCORE_SUBTASKS:
+        "[TBT] The sum of all subtasks' points is {1}, exceeding the full score {2}.",
+      POINTS_SUM_LESS_THAN_FULL_SCORE_SUBTASKS:
+        "[TBT] The sum of all subtasks' points is {1}, less than the full score {2}.",
+      POINTS_SUM_UP_TO_LARGER_THAN_SUBTASK_TESTCASES:
+        "[TBT] The sum of subtask {1}'s testcases' points is {2}, exceeding the subtask full score {3}.",
+      POINTS_SUM_LESS_THAN_SUBTASK_TESTCASES:
+        "[TBT] The sum of subtask {1}'s testcases' points is {2}, less than the subtask full score {3}.",
       INVALID_DEPENDENCY: "[TBT] Subtask {1}'s dependency subtask ID {2} is invalid",
       NO_SUCH_INPUT_FILE: "[TBT] Input file {3} referenced by subtask {1}'s testcase {2} doesn't exist.",
       NO_SUCH_OUTPUT_FILE: "[TBT] Output file {3} referenced by subtask {1}'s testcase {2} doesn't exist.",
@@ -86,6 +91,7 @@ return {
   meta: {
     time_limit: "時間制限",
     memory_limit: "メモリ制限",
+    full_score: "満点",
     input_file: "入力ファイル",
     output_file: "出力ファイル",
     use_standard_io: "標準入出力を使用する",
@@ -142,6 +148,7 @@ return {
     auto_testcases_no_output: "[TBT] Detect testcases from testdata files (Match <code>.in</code> files automatically)",
     cannot_detect_testcases_from_testdata: "[TBT] Cannot detect testcases from testdata",
     subtask: "サブタスク",
+    points: "配点",
     single_subtask: "シングルサブタスク",
     subtask_testcases_count: "{count}",
     subtask_type: {

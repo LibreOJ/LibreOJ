@@ -81,7 +81,7 @@ export class ProblemTypeSubmitAnswerService
       hardMemoryLimit: ignoreLimits ? null : this.configService.config.resourceLimit.problemMemoryLimit
     });
 
-    restrictProperties(judgeInfo, ["subtasks", "checker"]);
+    restrictProperties(judgeInfo, ["fullScore", "subtasks", "checker"]);
   }
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
