@@ -41,6 +41,11 @@ return {
     user_error: "エラー出力",
     checker_message: "ジャッジのメッセージ",
     interactor_message: "[TBT] Interactor message",
+    manager_message: "[TBT] Manager message",
+    process_target: "[TBT] Target",
+    process_status: "[TBT] Status",
+    process_time: "[TBT] Time",
+    process_memory: "[TBT] Memory",
     system_message: "システムメッセージ"
   }
 };

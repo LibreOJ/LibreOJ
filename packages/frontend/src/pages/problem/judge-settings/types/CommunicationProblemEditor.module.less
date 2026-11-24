@@ -1,0 +1,41 @@
+@import "../common/CheckerEditor.module.less";
+
+.section {
+  margin-top: 1.5em !important;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75em;
+
+  :global(.ui.header) {
+    margin: 0 !important;
+  }
+}
+
+.targetCard {
+  margin-bottom: 1em !important;
+}
+
+.processRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.processIndex {
+  min-width: 28px;
+  font-weight: bold;
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.processTarget {
+  flex: 1 1 160px;
+}

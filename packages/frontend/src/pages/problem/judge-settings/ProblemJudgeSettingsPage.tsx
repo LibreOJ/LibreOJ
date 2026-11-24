@@ -324,6 +324,8 @@ async function getProblemTypeEditorComponent(type: ProblemType): Promise<Problem
           return import("./types/InteractionProblemEditor");
         case ProblemType.SubmitAnswer:
           return import("./types/SubmitAnswerProblemEditor");
+        case ProblemType.Communication:
+          return import("./types/CommunicationProblemEditor");
       }
     })()
   ).default;

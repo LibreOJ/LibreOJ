@@ -14,7 +14,8 @@ return {
   type: {
     Traditional: "Traditional",
     Interaction: "Interaction",
-    SubmitAnswer: "Submit Answer"
+    SubmitAnswer: "Submit Answer",
+    Communication: "Communication"
   },
   statistic: {
     submissions: "Subs.",

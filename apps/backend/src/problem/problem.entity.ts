@@ -10,7 +10,8 @@ import { Locale } from "../common/locale.type";
 export enum ProblemType {
   Traditional = "Traditional",
   Interaction = "Interaction",
-  SubmitAnswer = "SubmitAnswer"
+  SubmitAnswer = "SubmitAnswer",
+  Communication = "Communication"
 }
 
 @Entity("problem")

@@ -68,7 +68,27 @@ return {
       INVALID_EXTRA_SOURCE_FILES_DST: "Extra source files {3}'s destination filename is invalid.",
       NO_SUCH_EXTRA_SOURCE_FILES_SRC: "Extra source files {3} doesn't exist.",
       CYCLICAL_SUBTASK_DEPENDENCY: "Cyclical subtask dependency.",
-      TOO_MANY_TESTCASES: "Too many testcases, please contact the admin."
+      TOO_MANY_TESTCASES: "Too many testcases, please contact the admin.",
+      INVALID_COMMUNICATION_TARGETS: "At least one communication target is required.",
+      TOO_MANY_COMMUNICATION_TARGETS: "Too many communication targets ({1}, max {2}).",
+      INVALID_COMMUNICATION_TARGET: "Communication target {1} is invalid.",
+      INVALID_COMMUNICATION_TARGET_ID: "Communication target {1}'s ID {2} is invalid.",
+      DUPLICATE_COMMUNICATION_TARGET_ID: "Duplicate communication target ID {1}.",
+      INVALID_COMMUNICATION_TARGET_NAME: "Communication target {1}'s name is invalid.",
+      INVALID_COMMUNICATION_CONFIG: "Invalid communication configuration.",
+      INVALID_COMMUNICATION_MODE: "Invalid communication mode {1}.",
+      INVALID_COMMUNICATION_TIME_ACCOUNTING: "Invalid time accounting mode {1}.",
+      INVALID_COMMUNICATION_PROCESSES: "At least one process is required.",
+      TOO_MANY_COMMUNICATION_PROCESSES: "Too many processes ({1}, max {2}).",
+      INVALID_COMMUNICATION_PROCESS_TARGET: "Process {1} references unknown target {2}.",
+      INVALID_MANAGER: "Manager is not configured.",
+      INVALID_MANAGER_COMPILE_AND_RUN_OPTIONS: "Invalid manager compile options.",
+      INVALID_MANAGER_LANGUAGE: "Invalid manager language.",
+      NO_SUCH_MANAGER_FILE: "The manager file {1} doesn't exist.",
+      INVALID_TIME_LIMIT_MANAGER: "Invalid time limit for manager.",
+      INVALID_MEMORY_LIMIT_MANAGER: "Invalid memory limit for manager.",
+      TIME_LIMIT_TOO_LARGE_MANAGER: "The time limit for manager {1} ms is too large, please contact the admin.",
+      MEMORY_LIMIT_TOO_LARGE_MANAGER: "The memory limit for manager {1} MiB is too large, please contact the admin."
     }
   },
   edit_raw: {
@@ -135,6 +155,25 @@ return {
     shm_size: "Shared Memory Size",
     filename: "File",
     filename_no_file: "No file"
+  },
+  communication: {
+    targets: "Targets (Submission Files)",
+    add_target: "Add Target",
+    target_id: "Target ID",
+    target_name: "Display Name",
+    mode: "Execution Mode",
+    modes: {
+      sequential: "Sequential (Multi-pass)",
+      parallel: "Parallel (Multi-process)"
+    },
+    time_accounting: "Time Accounting",
+    time_accountings: {
+      sum: "Sum of CPU time",
+      max: "Max per process"
+    },
+    processes: "Processes",
+    add_process: "Add Process",
+    manager: "Manager"
   },
   subtasks: {
     auto_testcases:

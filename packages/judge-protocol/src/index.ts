@@ -1,3 +1,5 @@
+export const MAX_COMMUNICATION_PROCESSES = 8;
+
 export enum JudgeTaskType {
   Submission = "Submission"
 }

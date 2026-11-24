@@ -19,6 +19,8 @@ export class Disposer {
 }
 
 export class FileDescriptor {
+  private closed = false;
+
   constructor(public fd: number, private disposer: Disposer) {
     this.setCloseOnExec(true);
     disposer.add(() => this.close());
@@ -28,10 +30,13 @@ export class FileDescriptor {
    * Set or clear `O_CLOEXEC` flag on the file descriptor.
    */
   setCloseOnExec(closeOnExec: boolean) {
+    if (this.closed) return;
     posixUtils.fcntl_set_cloexec(this.fd, closeOnExec);
   }
 
   close() {
+    if (this.closed) return;
+    this.closed = true;
     posixUtils.close(this.fd);
   }
 }

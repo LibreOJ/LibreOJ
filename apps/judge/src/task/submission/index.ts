@@ -14,6 +14,8 @@ import * as Interaction from "./interaction";
 
 import * as SubmitAnswer from "./submit-answer";
 
+import * as Communication from "./communication";
+
 import { Task } from "..";
 import { ensureFiles } from "../../file";
 import { ConfigurationError, CanceledError } from "../../error";
@@ -23,7 +25,8 @@ import { OmittableString } from "../../omittableString";
 enum ProblemType {
   Traditional = "Traditional",
   Interaction = "Interaction",
-  SubmitAnswer = "SubmitAnswer"
+  SubmitAnswer = "SubmitAnswer",
+  Communication = "Communication"
 }
 /* eslint-enable @typescript-eslint/no-shadow */
 
@@ -94,7 +97,8 @@ export interface SubmissionHandler<JudgeInfo, SubmissionContent, TestcaseResult,
 const problemTypeHandlers: Record<ProblemType, SubmissionHandler<unknown, unknown, unknown, unknown>> = {
   [ProblemType.Traditional]: Traditional,
   [ProblemType.Interaction]: Interaction,
-  [ProblemType.SubmitAnswer]: SubmitAnswer
+  [ProblemType.SubmitAnswer]: SubmitAnswer,
+  [ProblemType.Communication]: Communication
 };
 
 // Common problem types' judge info has a "subtasks" array below.

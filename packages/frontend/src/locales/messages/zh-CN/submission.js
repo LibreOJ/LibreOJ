@@ -41,6 +41,11 @@ return {
     user_error: "你的标准错误输出",
     checker_message: "检查器信息",
     interactor_message: "交互器信息",
+    manager_message: "通信管理器信息",
+    process_target: "角色",
+    process_status: "状态",
+    process_time: "耗时",
+    process_memory: "内存",
     system_message: "系统信息"
   }
 };

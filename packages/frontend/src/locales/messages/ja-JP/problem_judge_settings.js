@@ -73,7 +73,28 @@ return {
       INVALID_EXTRA_SOURCE_FILES_DST: "[TBT] Extra source files {3}'s destination filename is invalid.",
       NO_SUCH_EXTRA_SOURCE_FILES_SRC: "[TBT] Extra source files {3} doesn't exist.",
       CYCLICAL_SUBTASK_DEPENDENCY: "[TBT] Cyclical subtask dependency.",
-      TOO_MANY_TESTCASES: "[TBT] Too many testcases, please contact the admin."
+      TOO_MANY_TESTCASES: "[TBT] Too many testcases, please contact the admin.",
+      INVALID_COMMUNICATION_TARGETS: "[TBT] At least one communication target is required.",
+      TOO_MANY_COMMUNICATION_TARGETS: "[TBT] Too many communication targets ({1}, max {2}).",
+      INVALID_COMMUNICATION_TARGET: "[TBT] Communication target {1} is invalid.",
+      INVALID_COMMUNICATION_TARGET_ID: "[TBT] Communication target {1}'s ID {2} is invalid.",
+      DUPLICATE_COMMUNICATION_TARGET_ID: "[TBT] Duplicate communication target ID {1}.",
+      INVALID_COMMUNICATION_TARGET_NAME: "[TBT] Communication target {1}'s name is invalid.",
+      INVALID_COMMUNICATION_CONFIG: "[TBT] Invalid communication configuration.",
+      INVALID_COMMUNICATION_MODE: "[TBT] Invalid communication mode {1}.",
+      INVALID_COMMUNICATION_TIME_ACCOUNTING: "[TBT] Invalid time accounting mode {1}.",
+      INVALID_COMMUNICATION_PROCESSES: "[TBT] At least one process is required.",
+      TOO_MANY_COMMUNICATION_PROCESSES: "[TBT] Too many processes ({1}, max {2}).",
+      INVALID_COMMUNICATION_PROCESS_TARGET: "[TBT] Process {1} references unknown target {2}.",
+      INVALID_MANAGER: "[TBT] Manager is not configured.",
+      INVALID_MANAGER_COMPILE_AND_RUN_OPTIONS: "[TBT] Invalid manager compile options.",
+      INVALID_MANAGER_LANGUAGE: "[TBT] Invalid manager language.",
+      NO_SUCH_MANAGER_FILE: "[TBT] The manager file {1} doesn't exist.",
+      INVALID_TIME_LIMIT_MANAGER: "[TBT] Invalid time limit for manager.",
+      INVALID_MEMORY_LIMIT_MANAGER: "[TBT] Invalid memory limit for manager.",
+      TIME_LIMIT_TOO_LARGE_MANAGER: "[TBT] The time limit for manager {1} ms is too large, please contact the admin.",
+      MEMORY_LIMIT_TOO_LARGE_MANAGER:
+        "[TBT] The memory limit for manager {1} MiB is too large, please contact the admin."
     }
   },
   edit_raw: {
@@ -141,6 +162,25 @@ return {
     shm_size: "[TBT] Shared Memory Size",
     filename: "[TBT] File",
     filename_no_file: "[TBT] No file"
+  },
+  communication: {
+    targets: "[TBT] Targets (Submission Files)",
+    add_target: "[TBT] Add Target",
+    target_id: "[TBT] Target ID",
+    target_name: "[TBT] Display Name",
+    mode: "[TBT] Execution Mode",
+    modes: {
+      sequential: "[TBT] Sequential (Multi-pass)",
+      parallel: "[TBT] Parallel (Multi-process)"
+    },
+    time_accounting: "[TBT] Time Accounting",
+    time_accountings: {
+      sum: "[TBT] Sum of CPU time",
+      max: "[TBT] Max per process"
+    },
+    processes: "[TBT] Processes",
+    add_process: "[TBT] Add Process",
+    manager: "[TBT] Manager"
   },
   subtasks: {
     auto_testcases:

@@ -8,6 +8,8 @@ import { ProblemTypeInteractionService } from "./types/interaction/problem-type.
 
 import { ProblemTypeSubmitAnswerService } from "./types/submit-answer/problem-type.service";
 
+import { ProblemTypeCommunicationService } from "./types/communication/problem-type.service";
+
 import { ProblemType } from "../problem/problem.entity";
 import { SubmissionContent } from "../submission/submission-content.interface";
 import { SubmissionTestcaseResult } from "../submission/submission-progress.interface";
@@ -23,12 +25,14 @@ export class ProblemTypeFactoryService {
   constructor(
     private readonly problemTypeTraditionalService: ProblemTypeTraditionalService,
     private readonly problemTypeInteractionService: ProblemTypeInteractionService,
-    private readonly problemTypeSubmitAnswerService: ProblemTypeSubmitAnswerService
+    private readonly problemTypeSubmitAnswerService: ProblemTypeSubmitAnswerService,
+    private readonly problemTypeCommunicationService: ProblemTypeCommunicationService
   ) {
     this.typeServices = {
       [ProblemType.Traditional]: this.problemTypeTraditionalService,
       [ProblemType.Interaction]: this.problemTypeInteractionService,
-      [ProblemType.SubmitAnswer]: this.problemTypeSubmitAnswerService
+      [ProblemType.SubmitAnswer]: this.problemTypeSubmitAnswerService,
+      [ProblemType.Communication]: this.problemTypeCommunicationService
     };
   }
 

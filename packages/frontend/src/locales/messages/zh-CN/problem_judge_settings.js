@@ -65,7 +65,27 @@ return {
       INVALID_EXTRA_SOURCE_FILES_DST: "附加源文件 {3} 的目标文件名无效。",
       NO_SUCH_EXTRA_SOURCE_FILES_SRC: "附加源文件 {3} 不存在。",
       CYCLICAL_SUBTASK_DEPENDENCY: "子任务依赖存在环。",
-      TOO_MANY_TESTCASES: "测试点数量过多，请联系管理员。"
+      TOO_MANY_TESTCASES: "测试点数量过多，请联系管理员。",
+      INVALID_COMMUNICATION_TARGETS: "请至少配置一个通信角色。",
+      TOO_MANY_COMMUNICATION_TARGETS: "通信角色数量 {1} 超过上限 {2}。",
+      INVALID_COMMUNICATION_TARGET: "第 {1} 个通信角色配置无效。",
+      INVALID_COMMUNICATION_TARGET_ID: "第 {1} 个通信角色的标识 {2} 无效（仅支持字母、数字、下划线、短横线）。",
+      DUPLICATE_COMMUNICATION_TARGET_ID: "通信角色标识 {1} 重复。",
+      INVALID_COMMUNICATION_TARGET_NAME: "第 {1} 个通信角色的名称无效。",
+      INVALID_COMMUNICATION_CONFIG: "通信运行配置无效。",
+      INVALID_COMMUNICATION_MODE: "通信运行模式 {1} 无效。",
+      INVALID_COMMUNICATION_TIME_ACCOUNTING: "时间统计方式 {1} 无效。",
+      INVALID_COMMUNICATION_PROCESSES: "请至少配置一个要运行的进程。",
+      TOO_MANY_COMMUNICATION_PROCESSES: "进程数量 {1} 超过上限 {2}。",
+      INVALID_COMMUNICATION_PROCESS_TARGET: "第 {1} 个进程引用了不存在的角色 {2}。",
+      INVALID_MANAGER: "未配置管理器。",
+      INVALID_MANAGER_COMPILE_AND_RUN_OPTIONS: "管理器编译选项无效。",
+      INVALID_MANAGER_LANGUAGE: "管理器语言无效。",
+      NO_SUCH_MANAGER_FILE: "管理器文件 {1} 不存在。",
+      INVALID_TIME_LIMIT_MANAGER: "管理器的时间限制无效。",
+      INVALID_MEMORY_LIMIT_MANAGER: "管理器的空间限制无效。",
+      TIME_LIMIT_TOO_LARGE_MANAGER: "管理器的时间限制 {1} ms 过大，请联系管理员。",
+      MEMORY_LIMIT_TOO_LARGE_MANAGER: "管理器的空间限制 {1} MiB 过大，请联系管理员。"
     }
   },
   edit_raw: {
@@ -131,6 +151,25 @@ return {
     shm_size: "共享内存大小",
     filename: "文件",
     filename_no_file: "无文件"
+  },
+  communication: {
+    targets: "提交角色（多文件）",
+    add_target: "添加角色",
+    target_id: "角色标识 (ID)",
+    target_name: "显示名称",
+    mode: "运行模式",
+    modes: {
+      sequential: "串行多阶段（每阶段销毁沙箱）",
+      parallel: "并发多进程"
+    },
+    time_accounting: "时间统计方式",
+    time_accountings: {
+      sum: "各进程 CPU 累加",
+      max: "取单进程最大值"
+    },
+    processes: "进程实例列表",
+    add_process: "添加进程",
+    manager: "通信管理器 (Manager)"
   },
   subtasks: {
     auto_testcases: "由数据文件自动检测测试点（自动匹配 <code>.in</code> 与 <code>.out</code> 文件）",

@@ -546,7 +546,7 @@ export class ProblemService {
   async getProblemJudgeInfo(problem: ProblemEntity): Promise<[judgeInfo: ProblemJudgeInfo, submittable: boolean]> {
     const problemJudgeInfo = await this.problemJudgeInfoRepository.findOneBy({ problemId: problem.id });
     const judgeInfo = problemJudgeInfo.judgeInfo as ProblemJudgeInfo;
-    normalizeStoredPoints(judgeInfo, preferPercentages);
+    if (problem.type !== ProblemType.Communication) normalizeStoredPoints(judgeInfo, preferPercentages);
     return [judgeInfo, problemJudgeInfo.submittable];
   }
 
