@@ -4,11 +4,25 @@ void builtinCheckerBinary() {
     // It will be slower to use testlib's readChar(), so use <cstdio> instead
     FILE *fout = fopen(ouf.name.c_str(), "rb");
     FILE *fans = fopen(ans.name.c_str(), "rb");
+    if (!fout || !fans) {
+        if (fout) fclose(fout);
+        if (fans) fclose(fans);
+        quitf(_fail, "Failed to open files for binary comparison");
+    }
 
-    fseek(fout, 0, SEEK_END);
-    fseek(fans, 0, SEEK_END);
+    if (fseek(fout, 0, SEEK_END) != 0 || fseek(fans, 0, SEEK_END) != 0) {
+        fclose(fout);
+        fclose(fans);
+        quitf(_fail, "Failed to seek files for binary comparison");
+    }
 
-    size_t lenOut = ftell(fout), lenAns = ftell(fans);
+    long rawLenOut = ftell(fout), rawLenAns = ftell(fans);
+    if (rawLenOut < 0 || rawLenAns < 0) {
+        fclose(fout);
+        fclose(fans);
+        quitf(_fail, "Failed to measure file lengths for binary comparison");
+    }
+    size_t lenOut = static_cast<size_t>(rawLenOut), lenAns = static_cast<size_t>(rawLenAns);
 
     if (lenAns > lenOut)
         quitf(_wa, "Output is shorter than answer - expected %zu bytes but found %zu bytes", lenAns, lenOut);

@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <sched.h>
@@ -91,12 +92,34 @@ static int exhaust_processes(void)
     return 0;
 }
 
+static int list_fds(void)
+{
+    DIR *dir = opendir("/proc/self/fd");
+    if (dir == NULL)
+        return 30;
+    const int dir_fd = dirfd(dir);
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL)
+    {
+        if (entry->d_name[0] == '.')
+            continue;
+        const int fd = atoi(entry->d_name);
+        if (fd == dir_fd)
+            continue;
+        printf("fd=%d\n", fd);
+    }
+    closedir(dir);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2)
         return 2;
     if (strcmp(argv[1], "inspect") == 0)
         return inspect();
+    if (strcmp(argv[1], "fds") == 0)
+        return list_fds();
     if (strcmp(argv[1], "exit") == 0 && argc == 3)
         return atoi(argv[2]);
     if (strcmp(argv[1], "signal") == 0)
