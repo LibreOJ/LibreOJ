@@ -4,6 +4,7 @@ import { SubmissionTask, ProblemSample } from "..";
 import { Checker, getCheckerMeta } from "../../../checkers";
 import { hashData } from "../../../utils";
 import { getFileHash } from "../../../file";
+import { isValidSingleFilename } from "../../../safeFs";
 
 import { ExtraParametersTraditional, SubmissionContentTraditional, TestcaseResultTraditional } from ".";
 import { validateJudgeInfoSubtasks, validateJudgeInfoExtraSourceFiles } from "../common";
@@ -90,6 +91,13 @@ export async function validateJudgeInfo(
   const { judgeInfo, testData } = task.extraInfo;
 
   validateJudgeInfoSubtasks(judgeInfo, testData);
+
+  if (judgeInfo.fileIo) {
+    if (!isValidSingleFilename(judgeInfo.fileIo.inputFilename))
+      throw `Invalid file I/O input filename ${JSON.stringify(judgeInfo.fileIo.inputFilename)}.`;
+    if (!isValidSingleFilename(judgeInfo.fileIo.outputFilename))
+      throw `Invalid file I/O output filename ${JSON.stringify(judgeInfo.fileIo.outputFilename)}.`;
+  }
 
   if (judgeInfo.checker.type === "custom" && !(judgeInfo.checker.filename in testData))
     throw `Custom checker ${judgeInfo.checker.filename} doesn't exist.`;

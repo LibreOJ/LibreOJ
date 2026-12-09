@@ -28,6 +28,12 @@ import { ConfigurationError } from "../../../error";
 import { runBuiltinChecker } from "../../../checkers/builtin";
 import { CheckerFileSource, runCustomChecker, validateCustomChecker } from "../../../checkers/custom";
 import * as fsNative from "../../../fsNative";
+import {
+  assertValidSingleFilename,
+  getRegularFileSize,
+  NonRegularFileError,
+  writeHostFileExclusive
+} from "../../../safeFs";
 
 import { runCommonTask, getExtraSourceFiles } from "../common";
 
@@ -135,12 +141,18 @@ async function runTestcase(
 
   await Promise.all([fsNative.ensureDir(workingDirectory.outside), fsNative.ensureDir(tempDirectoryOutside)]);
 
+  if (judgeInfo.fileIo) {
+    assertValidSingleFilename(judgeInfo.fileIo.inputFilename, "fileIo.inputFilename");
+    assertValidSingleFilename(judgeInfo.fileIo.outputFilename, "fileIo.outputFilename");
+  }
+
   const inputFile = safelyJoinPath(workingDirectory, judgeInfo.fileIo ? judgeInfo.fileIo.inputFilename : uuid());
   if ("data" in inputSource) {
-    await fs.promises.writeFile(inputFile.outside, inputSource.data);
+    await writeHostFileExclusive(inputFile.outside, inputSource.data, 0o644);
   } else {
     await fsNative.copy(inputSource.filePath, inputFile.outside);
   }
+  const initialInputFileSize = (await getRegularFileSize(inputFile.outside)) ?? 0;
 
   const outputFile = safelyJoinPath(workingDirectory, judgeInfo.fileIo ? judgeInfo.fileIo.outputFilename : uuid());
   const stderrFile = safelyJoinPath(workingDirectory, uuid());
@@ -177,8 +189,11 @@ async function runTestcase(
   });
 
   const workingDirectorySize = await fsNative.calcSize(workingDirectory.outside);
-  const inputFileSize = await fsNative.calcSize(inputFile.outside);
-  if (workingDirectorySize - inputFileSize > serverSideConfig.limit.outputSize) {
+  const currentInputFileSize = (await getRegularFileSize(inputFile.outside)) ?? 0;
+  const deductedInputSize = Math.min(currentInputFileSize, initialInputFileSize);
+  const hasValidOutputFile = (await getRegularFileSize(outputFile.outside)) !== null;
+
+  if (workingDirectorySize - deductedInputSize > serverSideConfig.limit.outputSize) {
     result.status = TestcaseStatusTraditional.OutputLimitExceeded;
   } else if (sandboxResult.status === SandboxStatus.TimeLimitExceeded) {
     result.status = TestcaseStatusTraditional.TimeLimitExceeded;
@@ -189,7 +204,7 @@ async function runTestcase(
     result.systemMessage = `Exit code: ${sandboxResult.code}`;
   } else if (sandboxResult.status !== SandboxStatus.OK) {
     throw new Error(`Corrupt sandbox result: ${JSON.stringify(sandboxResult)}`);
-  } else if (!(await fsNative.exists(outputFile.outside))) {
+  } else if (!hasValidOutputFile) {
     result.status = TestcaseStatusTraditional.FileError;
   }
 
@@ -199,8 +214,14 @@ async function runTestcase(
   result.output = isSample
     ? stringToOmited(sample.outputData, serverSideConfig.limit.dataDisplay)
     : await readFileOmitted(getFile(task.extraInfo.testData[testcase.outputFile]), serverSideConfig.limit.dataDisplay);
-  result.userOutput = await readFileOmitted(outputFile.outside, serverSideConfig.limit.dataDisplay);
-  result.userError = await readFileOmitted(stderrFile.outside, serverSideConfig.limit.stderrDisplay);
+  result.userOutput = await readFileOmitted(outputFile.outside, serverSideConfig.limit.dataDisplay).catch(e => {
+    if (e instanceof NonRegularFileError) return "";
+    throw e;
+  });
+  result.userError = await readFileOmitted(stderrFile.outside, serverSideConfig.limit.stderrDisplay).catch(e => {
+    if (e instanceof NonRegularFileError) return "";
+    throw e;
+  });
   result.time = sandboxResult.time / 1e6;
   result.memory = sandboxResult.memory / 1024;
 
@@ -224,7 +245,7 @@ async function runTestcase(
       let answerFilePath: string;
       if ("data" in answerSource) {
         answerFilePath = safelyJoinPath(taskWorkingDirectory, "sample-answer");
-        await fs.promises.writeFile(answerFilePath, answerSource.data);
+        await writeHostFileExclusive(answerFilePath, answerSource.data, 0o600);
       } else {
         answerFilePath = answerSource.filePath;
       }

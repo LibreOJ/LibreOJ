@@ -2,6 +2,7 @@ import toposort from "toposort";
 import winston from "winston";
 
 import { Disposer } from "../../posixUtils";
+import { isValidSingleFilename } from "../../safeFs";
 import { runTaskQueued } from "../../taskQueue";
 
 import { SubmissionTask, ProblemSample, SubmissionStatus } from ".";
@@ -306,6 +307,8 @@ export function validateJudgeInfoExtraSourceFiles(
 
   Object.entries(judgeInfo.extraSourceFiles).forEach(([language, fileMap]) => {
     Object.entries(fileMap).forEach(([dst, src]) => {
+      if (!isValidSingleFilename(dst))
+        throw `Extra source file destination ${JSON.stringify(dst)} (for language ${language}) is invalid.`;
       if (!(src in testData))
         throw `Extra source file ${src} (mapped to ${dst}, for language ${language}) doesn't exist.`;
     });

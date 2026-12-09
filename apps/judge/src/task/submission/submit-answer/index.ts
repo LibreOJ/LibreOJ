@@ -10,6 +10,7 @@ import { getFile } from "../../../file";
 import { ConfigurationError } from "../../../error";
 import { runBuiltinChecker } from "../../../checkers/builtin";
 import { CheckerFileSource, runCustomChecker, validateCustomChecker } from "../../../checkers/custom";
+import { getRegularFileSize } from "../../../safeFs";
 
 import { runCommonTask } from "../common";
 import { SubmissionFileUnzipResult } from "../submissionFile";
@@ -104,7 +105,7 @@ async function runTestcase(
     const answerFilePath = getFile(task.extraInfo.testData[testcase.outputFile]);
 
     result.userOutput = await readFileOmitted(fileUnzipResult.path, serverSideConfig.limit.dataDisplayForSubmitAnswer);
-    result.userOutputLength = (await fs.promises.stat(fileUnzipResult.path)).size;
+    result.userOutputLength = (await getRegularFileSize(fileUnzipResult.path)) ?? 0;
 
     const checkerResult =
       judgeInfo.checker.type === "custom"

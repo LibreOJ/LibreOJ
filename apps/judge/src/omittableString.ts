@@ -2,22 +2,28 @@ import fs from "fs";
 
 import { OmittableString } from "@libreoj/judge-protocol";
 
+import { openRegularFileReadOnly } from "./safeFs";
+
 export type { OmittableString } from "@libreoj/judge-protocol";
 
 export async function readFileOmitted(filePath: string, lengthLimit: number): Promise<OmittableString> {
   let file: fs.promises.FileHandle;
   try {
-    try {
-      file = await fs.promises.open(filePath, "r");
-    } catch (e) {
-      if (e.code === "ENOENT") return "";
-      throw e;
-    }
+    file = await openRegularFileReadOnly(filePath);
+    if (!file) return "";
 
     const fullLength = (await file.stat()).size;
+    if (fullLength === 0) return "";
+    if (lengthLimit <= 0) {
+      return {
+        data: "",
+        omittedLength: fullLength
+      };
+    }
+
     const buffer = Buffer.allocUnsafe(Math.min(fullLength, lengthLimit));
     const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
-    const data = buffer.toString("utf8");
+    const data = buffer.toString("utf8", 0, bytesRead);
     if (bytesRead < fullLength)
       return {
         data,
