@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <string>
 #include <iostream>
 #include <exception>
@@ -43,19 +44,33 @@ using std::string;
 using std::vector;
 using fmt::format;
 
+static void DupToStdFd(int fd, int targetFd)
+{
+    if (fd != targetFd)
+    {
+        ENSURE(dup2(fd, targetFd));
+    }
+    else
+    {
+        int flags = ENSURE(fcntl(targetFd, F_GETFD));
+        ENSURE(fcntl(targetFd, F_SETFD, flags & ~FD_CLOEXEC));
+    }
+}
+
 // Make sure fd 0,1,2 exists.
-static void RedirectIO(const SandboxParameter &param, int nullfd)
+static void RedirectIO(const SandboxParameter &param, int nullfd, bool followSymlinks)
 {
     const string &std_input = param.stdinRedirection,
                  std_output = param.stdoutRedirection,
                  std_error = param.stderrRedirection;
+    const int noFollowFlag = followSymlinks ? 0 : O_NOFOLLOW;
 
     int inputfd, outputfd, errorfd;
     if (param.stdinRedirectionFileDescriptor == -1)
     {
         if (std_input != "")
         {
-            inputfd = ENSURE(open(std_input.c_str(), O_RDONLY));
+            inputfd = ENSURE(open(std_input.c_str(), O_RDONLY | O_CLOEXEC | noFollowFlag));
         }
         else
         {
@@ -66,13 +81,13 @@ static void RedirectIO(const SandboxParameter &param, int nullfd)
     {
         inputfd = param.stdinRedirectionFileDescriptor;
     }
-    ENSURE(dup2(inputfd, STDIN_FILENO));
+    DupToStdFd(inputfd, STDIN_FILENO);
 
     if (param.stdoutRedirectionFileDescriptor == -1)
     {
         if (std_output != "")
         {
-            outputfd = ENSURE(open(std_output.c_str(), O_WRONLY | O_TRUNC | O_CREAT,
+            outputfd = ENSURE(open(std_output.c_str(), O_WRONLY | O_TRUNC | O_CREAT | O_CLOEXEC | noFollowFlag,
                                    S_IWUSR | S_IRUSR | S_IRGRP | S_IWGRP));
         }
         else
@@ -84,19 +99,19 @@ static void RedirectIO(const SandboxParameter &param, int nullfd)
     {
         outputfd = param.stdoutRedirectionFileDescriptor;
     }
-    ENSURE(dup2(outputfd, STDOUT_FILENO));
+    DupToStdFd(outputfd, STDOUT_FILENO);
 
     if (param.stderrRedirectionFileDescriptor == -1)
     {
         if (std_error != "")
         {
-            if (std_error == std_output)
+            if (std_error == std_output && param.stdoutRedirectionFileDescriptor == -1)
             {
                 errorfd = outputfd;
             }
             else
             {
-                errorfd = ENSURE(open(std_error.c_str(), O_WRONLY | O_TRUNC | O_CREAT,
+                errorfd = ENSURE(open(std_error.c_str(), O_WRONLY | O_TRUNC | O_CREAT | O_CLOEXEC | noFollowFlag,
                                       S_IWUSR | S_IRUSR | S_IRGRP | S_IWGRP));
             }
         }
@@ -109,7 +124,7 @@ static void RedirectIO(const SandboxParameter &param, int nullfd)
     {
         errorfd = param.stderrRedirectionFileDescriptor;
     }
-    ENSURE(dup2(errorfd, STDERR_FILENO));
+    DupToStdFd(errorfd, STDERR_FILENO);
 }
 
 class SandboxExecution
@@ -182,10 +197,10 @@ static int ChildProcess(void *param_ptr)
             ENSURE(sched_setaffinity(0, sizeof(cpu_set_t), &mask));
         }
 
-        int nullfd = ENSURE(open("/dev/null", O_RDWR));
+        int nullfd = ENSURE(open("/dev/null", O_RDWR | O_CLOEXEC));
         if (parameter.redirectBeforeChroot)
         {
-            RedirectIO(parameter, nullfd);
+            RedirectIO(parameter, nullfd, true);
         }
 
         ENSURE(mount("none", "/", NULL, MS_REC | MS_PRIVATE, NULL)); // Make root private
@@ -199,6 +214,9 @@ static int ChildProcess(void *param_ptr)
         {
             if (!info.dst.is_absolute()) {
                 throw std::invalid_argument(format("The dst path {} in mounts should be absolute.", info.dst));
+            }
+            if (std::any_of(info.dst.begin(), info.dst.end(), [](const fs::path &part) { return part == ".."; })) {
+                throw std::invalid_argument(format("The dst path {} in mounts must not contain '..'.", info.dst));
             }
 
             fs::path target = parameter.chrootDirectory / std::filesystem::relative(info.dst, "/");
@@ -223,10 +241,6 @@ static int ChildProcess(void *param_ptr)
         {
             ENSURE(mount("proc", "/proc", "proc", 0, NULL));
         }
-        if (!parameter.redirectBeforeChroot)
-        {
-            RedirectIO(parameter, nullfd);
-        }
 
         if (!parameter.hostname.empty()) {
             ENSURE(sethostname(parameter.hostname.c_str(), parameter.hostname.length()));
@@ -250,6 +264,13 @@ static int ChildProcess(void *param_ptr)
         ENSURE(syscall(SYS_setgid, parameter.gid));
         ENSURE(syscall(SYS_setgroups, 1, groupList));
         ENSURE(syscall(SYS_setuid, parameter.uid));
+
+        // Open sandbox-relative redirection targets after dropping privileges so
+        // sandbox user permissions are enforced and symlinks are rejected.
+        if (!parameter.redirectBeforeChroot)
+        {
+            RedirectIO(parameter, nullfd, false);
+        }
 
         vector<char *> params = StringToPtr(parameter.executableParameters),
                        envi = StringToPtr(parameter.environmentVariables);

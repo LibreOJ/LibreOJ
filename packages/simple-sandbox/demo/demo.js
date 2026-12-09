@@ -149,9 +149,11 @@ const runDemo = async () => {
   assert.equal(outsideRedirection.result.status, SandboxStatus.OK);
   assert.match(outsideRedirection.stdout, /^stdin=demo input$/m);
 
-  const descriptorInput = fs.openSync(path.join(working, "1-inspect", "input.txt"), "r");
+  const descriptorInputPath = path.join(root, "descriptor-input.txt");
+  fs.writeFileSync(descriptorInputPath, "demo input\n", { mode: 0o400 });
+  const descriptorInput = fs.openSync(descriptorInputPath, "r");
   const descriptorOutputPath = path.join(root, "descriptor-output.txt");
-  const descriptorOutput = fs.openSync(descriptorOutputPath, "w");
+  const descriptorOutput = fs.openSync(descriptorOutputPath, "w", 0o600);
   try {
     const descriptorRedirection = await run("descriptor-redirection", ["inspect"], {
       stdin: descriptorInput,
@@ -164,6 +166,52 @@ const runDemo = async () => {
     fs.closeSync(descriptorOutput);
   }
   assert.match(fs.readFileSync(descriptorOutputPath, "utf8"), /^stdin=demo input$/m);
+
+  const fdCheckOutputPath = path.join(root, "fd-check-output.txt");
+  const fdCheckOutput = fs.openSync(fdCheckOutputPath, "w", 0o600);
+  try {
+    const fdCheck = await run("fd-check", ["fds"], {
+      stdin: undefined,
+      stdout: fdCheckOutput,
+      stderr: undefined
+    });
+    assert.equal(fdCheck.result.status, SandboxStatus.OK);
+  } finally {
+    fs.closeSync(fdCheckOutput);
+  }
+  const openFds = fs
+    .readFileSync(fdCheckOutputPath, "utf8")
+    .trim()
+    .split("\n")
+    .sort();
+  assert.deepEqual(openFds, ["fd=0", "fd=1", "fd=2"]);
+
+  const symlinkRedirectDir = path.join(working, "symlink-redirect");
+  createDirectory(symlinkRedirectDir);
+  fs.chownSync(symlinkRedirectDir, sandboxUid, sandboxGid);
+  const symlinkRedirectTarget = path.join(symlinkRedirectDir, "target.txt");
+  fs.writeFileSync(symlinkRedirectTarget, "untouched\n");
+  fs.chownSync(symlinkRedirectTarget, sandboxUid, sandboxGid);
+  const symlinkRedirectPath = path.join(symlinkRedirectDir, "stdout-link");
+  fs.symlinkSync("/sandbox/working/symlink-redirect/target.txt", symlinkRedirectPath);
+  await assert.rejects(
+    run("symlink-redirect", ["exit", "0"], {
+      stdout: path.relative(working, symlinkRedirectPath)
+    }),
+    /child process/
+  );
+  assert.equal(fs.readFileSync(symlinkRedirectTarget, "utf8"), "untouched\n");
+
+  const rootOwnedDir = path.join(working, "root-owned");
+  createDirectory(rootOwnedDir, 0o755);
+  fs.chownSync(rootOwnedDir, 0, 0);
+  await assert.rejects(
+    run("unprivileged-redirect", ["exit", "0"], {
+      stdout: path.relative(working, path.join(rootOwnedDir, "out.txt"))
+    }),
+    /child process/
+  );
+  assert.equal(fs.existsSync(path.join(rootOwnedDir, "out.txt")), false);
 
   const minimal = await run("minimal", ["exit", "0"], {
     hostname: undefined,
