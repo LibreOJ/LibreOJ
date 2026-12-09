@@ -7,7 +7,7 @@ import winston from "winston";
 import { v4 as uuid } from "uuid";
 
 import getLanguage, { LanguageConfig } from "./languages";
-import { MappedPath, safelyJoinPath, ensureDirectoryEmpty } from "./utils";
+import { MappedPath, safelyJoinPath, ensureDirectoryEmpty, readFileLimited } from "./utils";
 import { readFileOmitted, OmittableString, prependOmittableString } from "./omittableString";
 import {
   SandboxConfigBase,
@@ -20,10 +20,11 @@ import config, { serverSideConfig } from "./config";
 import { runTaskQueued } from "./taskQueue";
 import { getFile, getFileHash } from "./file";
 import * as fsNative from "./fsNative";
+import { assertValidSingleFilename, findUnsupportedEntryInDirectory, NonRegularFileError } from "./safeFs";
 
 export interface CompilationConfig extends SandboxConfigBase {
   messageFile?: string; // The file contains the message to display for user (in the binary directory)
-  extraInfoFile?: string; // The file contains the extra information for running the compiled program  (in the binary directory)
+  extraInfoFile?: string; // The file contains the extra information for running the compiled program (in the binary directory)
   workingDirectory: string; // The working directory for the compiler or script
 }
 
@@ -217,11 +218,13 @@ async function doCompile(
   ]);
 
   await Promise.all(
-    Object.entries(compileTask.extraSourceFiles || {}).map(([dst, src]) =>
-      fs.promises.copyFile(getFile(src), safelyJoinPath(sourceDirectory.outside, dst))
-    )
+    Object.entries(compileTask.extraSourceFiles || {}).map(([dst, src]) => {
+      assertValidSingleFilename(dst, "extra source filename");
+      return fsNative.copy(getFile(src), safelyJoinPath(sourceDirectory.outside, dst));
+    })
   );
 
+  assertValidSingleFilename(sourceFilename, "source filename");
   const sourceFile = safelyJoinPath(sourceDirectory, sourceFilename);
   await fs.promises.writeFile(sourceFile.outside, compileTask.code);
 
@@ -250,23 +253,60 @@ async function doCompile(
     cpuAffinity: CpuAffinityStrategy.Compiler
   });
 
+  const EXTRA_INFO_LENGTH_LIMIT = 4096;
   const messageFile = safelyJoinPath(binaryDirectory, compileConfig.messageFile);
   const extraInfoFile = compileConfig.extraInfoFile && safelyJoinPath(binaryDirectory, compileConfig.extraInfoFile);
-  const [message, extraInfo] = await Promise.all([
-    readFileOmitted(messageFile.outside, serverSideConfig.limit.compilerMessage).then(result => result || ""),
-    extraInfoFile
-      ? fsNative
-          .exists(extraInfoFile.outside)
-          .then(exists => (exists ? fs.promises.readFile(extraInfoFile.outside, "utf-8") : null))
-      : null
-  ]);
-  await Promise.all([
-    fsNative.remove(messageFile.outside),
-    extraInfoFile ? fsNative.remove(extraInfoFile.outside) : null
-  ]);
+  let extraInfoNonRegular = false;
+  let message: OmittableString;
+  let extraInfo: string;
+  try {
+    [message, extraInfo] = await Promise.all([
+      readFileOmitted(messageFile.outside, serverSideConfig.limit.compilerMessage)
+        .then(result => result || "")
+        .catch(e => {
+          if (e instanceof NonRegularFileError) return "";
+          throw e;
+        }),
+      extraInfoFile
+        ? readFileLimited(extraInfoFile.outside, EXTRA_INFO_LENGTH_LIMIT).catch(e => {
+            if (e instanceof NonRegularFileError) {
+              extraInfoNonRegular = true;
+              return null;
+            }
+            throw e;
+          })
+        : null
+    ]);
+  } finally {
+    await Promise.all([
+      fsNative.remove(messageFile.outside),
+      extraInfoFile ? fsNative.remove(extraInfoFile.outside) : null
+    ]);
+  }
 
   if (sandboxResult.status === SandboxStatus.OK) {
     if (sandboxResult.code === 0) {
+      if (extraInfoNonRegular) {
+        return {
+          compileTaskHash,
+          success: false,
+          message: prependOmittableString("Compilation produced a non-regular extra info file.\n\n", message, true)
+        };
+      }
+
+      const unsupportedEntry = await findUnsupportedEntryInDirectory(binaryDirectory.outside);
+      if (unsupportedEntry) {
+        return {
+          compileTaskHash,
+          success: false,
+          message: prependOmittableString(
+            `Compilation produced an unsupported special file: ${unsupportedEntry}.\n\n`,
+            message,
+            true
+          )
+        };
+      }
+
       const binaryDirectorySize = await fsNative.calcSize(binaryDirectory.outside);
       if (binaryDirectorySize > binarySizeLimit) {
         return {

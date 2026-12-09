@@ -28,6 +28,7 @@ import { ConfigurationError } from "../../../error";
 import { createPipe, createSharedMemory, Disposer } from "../../../posixUtils";
 import { parseTestlibMessage } from "../../../checkers";
 import * as fsNative from "../../../fsNative";
+import { NonRegularFileError, writeHostFileExclusive } from "../../../safeFs";
 
 import { runCommonTask, getExtraSourceFiles } from "../common";
 
@@ -139,7 +140,7 @@ async function runTestcase(
   ]);
 
   const inputFile = safelyJoinPath(interactorWorkingDirectory, uuid());
-  if (isSample) await fs.promises.writeFile(inputFile.outside, sample.inputData);
+  if (isSample) await writeHostFileExclusive(inputFile.outside, sample.inputData, 0o644);
   else await fsNative.copy(getFile(task.extraInfo.testData[testcase.inputFile]), inputFile.outside);
 
   const userStderrFile = safelyJoinPath(userWorkingDirectory, uuid());
@@ -241,7 +242,14 @@ async function runTestcase(
   const userSandboxResult = await userSandbox.waitForStop();
 
   const MESSAGE_LENGTH_LIMIT = 256;
-  const interactorMessage = await readFileOmitted(interactorStderrFile.outside, MESSAGE_LENGTH_LIMIT);
+  let interactorStderrNonRegular = false;
+  const interactorMessage = await readFileOmitted(interactorStderrFile.outside, MESSAGE_LENGTH_LIMIT).catch(e => {
+    if (e instanceof NonRegularFileError) {
+      interactorStderrNonRegular = true;
+      return "";
+    }
+    throw e;
+  });
 
   if (
     userSandboxResult.status === SandboxStatus.TimeLimitExceeded ||
@@ -252,6 +260,9 @@ async function runTestcase(
     result.status = TestcaseStatusInteraction.JudgementFailed;
     result.systemMessage = `Interactor encountered a ${SandboxStatus[interactorSandboxResult.status]}`;
     result.interactorMessage = interactorMessage;
+  } else if (interactorStderrNonRegular) {
+    result.status = TestcaseStatusInteraction.JudgementFailed;
+    result.systemMessage = "Interactor produced a non-regular stderr file";
   } else if (userSandboxResult.status === SandboxStatus.OutputLimitExceeded)
     result.status = TestcaseStatusInteraction.OutputLimitExceeded;
   else if (userSandboxResult.status === SandboxStatus.MemoryLimitExceeded)
@@ -265,7 +276,10 @@ async function runTestcase(
   result.input = isSample
     ? stringToOmited(sample.inputData, serverSideConfig.limit.dataDisplay)
     : await readFileOmitted(getFile(task.extraInfo.testData[testcase.inputFile]), serverSideConfig.limit.dataDisplay);
-  result.userError = await readFileOmitted(userStderrFile.outside, serverSideConfig.limit.stderrDisplay);
+  result.userError = await readFileOmitted(userStderrFile.outside, serverSideConfig.limit.stderrDisplay).catch(e => {
+    if (e instanceof NonRegularFileError) return "";
+    throw e;
+  });
   result.time = userSandboxResult.time / 1e6;
   result.memory = userSandboxResult.memory / 1024;
 

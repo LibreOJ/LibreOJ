@@ -2,7 +2,8 @@ import { v4 as uuid } from "uuid";
 import { SandboxStatus } from "simple-sandbox";
 
 import { safelyJoinPath } from "../../utils";
-import { readFileOmitted } from "../../omittableString";
+import { OmittableString, readFileOmitted } from "../../omittableString";
+import { NonRegularFileError } from "../../safeFs";
 
 import { CustomChecker } from ".";
 import { parseTestlibMessage } from "..";
@@ -34,7 +35,15 @@ export const checker: CustomChecker = {
     }
 
     const MESSAGE_LENGTH_LIMIT = 256;
-    const message = await readFileOmitted(stderrFile.outside, MESSAGE_LENGTH_LIMIT);
+    let message: OmittableString;
+    try {
+      message = await readFileOmitted(stderrFile.outside, MESSAGE_LENGTH_LIMIT);
+    } catch (e) {
+      if (e instanceof NonRegularFileError) {
+        return "Custom checker produced a non-regular stderr file";
+      }
+      throw e;
+    }
 
     return parseTestlibMessage(message);
   }

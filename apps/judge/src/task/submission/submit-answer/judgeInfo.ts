@@ -3,6 +3,7 @@ import objectHash from "object-hash";
 import { SubmissionTask, ProblemSample } from "..";
 import { Checker, getCheckerMeta } from "../../../checkers";
 import { getFileHash } from "../../../file";
+import { isValidSingleFilename } from "../../../safeFs";
 
 import { ExtraParametersSubmitAnswer, SubmissionContentSubmitAnswer, TestcaseResultSubmitAnswer } from ".";
 import { validateJudgeInfoSubtasks } from "../common";
@@ -57,6 +58,16 @@ export async function validateJudgeInfo(
   const { judgeInfo, testData } = task.extraInfo;
 
   validateJudgeInfoSubtasks(judgeInfo, testData, "optional", true);
+
+  judgeInfo.subtasks.forEach((subtask, i) => {
+    subtask.testcases.forEach((testcase, j) => {
+      const userOutputFilename = testcase.userOutputFilename || testcase.outputFile;
+      if (!isValidSingleFilename(userOutputFilename))
+        throw `Invalid user output filename ${JSON.stringify(userOutputFilename)} in subtask ${i + 1} testcase ${
+          j + 1
+        }.`;
+    });
+  });
 
   if (judgeInfo.checker.type === "custom" && !(judgeInfo.checker.filename in testData))
     throw `Custom checker ${judgeInfo.checker.filename} doesn't exist.`;

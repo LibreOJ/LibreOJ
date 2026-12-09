@@ -1,7 +1,8 @@
 import { SandboxStatus } from "simple-sandbox";
 
 import { safelyJoinPath } from "../../utils";
-import { prependOmittableString, readFileOmitted } from "../../omittableString";
+import { OmittableString, prependOmittableString, readFileOmitted } from "../../omittableString";
+import { NonRegularFileError } from "../../safeFs";
 
 import { CustomChecker } from ".";
 
@@ -33,7 +34,15 @@ export const checker: CustomChecker = {
     }
 
     const MESSAGE_LENGTH_LIMIT = 256;
-    const message = await readFileOmitted(messageFile.outside, MESSAGE_LENGTH_LIMIT);
+    let message: OmittableString;
+    try {
+      message = await readFileOmitted(messageFile.outside, MESSAGE_LENGTH_LIMIT);
+    } catch (e) {
+      if (e instanceof NonRegularFileError) {
+        return "QDUOJ checker produced a non-regular message file";
+      }
+      throw e;
+    }
     const friendlyMessage = message || "(empty)";
 
     if (!(sandboxResult.code in QduOjCheckerReturnCode)) {

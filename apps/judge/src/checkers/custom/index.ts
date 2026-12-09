@@ -1,5 +1,3 @@
-import fs from "fs";
-
 import { v4 as uuid } from "uuid";
 import { SandboxResult } from "simple-sandbox";
 
@@ -15,6 +13,7 @@ import { ConfigurationError } from "../../error";
 import { MappedPath, safelyJoinPath, ensureDirectoryEmpty } from "../../utils";
 import { OmittableString } from "../../omittableString";
 import * as fsNative from "../../fsNative";
+import { moveVerifiedRegularFile, writeHostFileExclusive } from "../../safeFs";
 
 import { CheckerResult, CheckerTypeCustom } from "..";
 
@@ -69,10 +68,10 @@ export function validateCustomChecker(checker: CheckerTypeCustom) {
 
 async function materializeCheckerSource(source: CheckerFileSource, dstPath: string): Promise<void> {
   if ("data" in source) {
-    await fs.promises.writeFile(dstPath, source.data);
+    await writeHostFileExclusive(dstPath, source.data, 0o644);
   } else if (source.move) {
     try {
-      await fs.promises.rename(source.filePath, dstPath);
+      await moveVerifiedRegularFile(source.filePath, dstPath);
     } catch (e) {
       if (e.code !== "EXDEV") throw e;
       await fsNative.copy(source.filePath, dstPath);
