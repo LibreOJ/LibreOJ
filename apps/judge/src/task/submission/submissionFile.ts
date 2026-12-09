@@ -8,6 +8,17 @@ import { serverSideConfig } from "../../config";
 import { safelyJoinPath, ensureDirectoryEmpty, download } from "../../utils";
 import * as fsNative from "../../fsNative";
 
+function isValidEntryFilename(filename: string): boolean {
+  return (
+    typeof filename === "string" &&
+    filename.length > 0 &&
+    filename !== "." &&
+    filename !== ".." &&
+    !filename.includes("/") &&
+    !filename.includes("\0")
+  );
+}
+
 export interface SubmissionFileInfo {
   uuid: string;
   url: string;
@@ -49,29 +60,83 @@ export class SubmissionFile {
 
     winston.verbose(`SubmissionFile.unzip: start unzipping file ${this.path}`);
 
+    const wantedFileSet = new Set(wantedFiles.filter(isValidEntryFilename));
+    const seenFiles = new Set<string>();
     const writeFilePromises: Promise<void>[] = [];
     const result: SubmissionFileUnzipResult = { path: this.unzippedPath, status: {} };
+    const sizeLimit = serverSideConfig.limit.outputSize;
 
     // The unzipper library is poorly typed
     await fs
       .createReadStream(this.path)
       .pipe(unzipper.Parse())
       .on("entry", (entry: unzipper.Entry) => {
-        if (entry.type === "File" && wantedFiles.includes(entry.path)) {
+        if (entry.type === "File" && wantedFileSet.has(entry.path) && !seenFiles.has(entry.path)) {
+          seenFiles.add(entry.path);
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          if ((entry.vars as any).uncompressedSize <= serverSideConfig.limit.outputSize) {
-            // Unzip this file
+          if ((entry.vars as any).uncompressedSize <= sizeLimit) {
+            const outputPath = safelyJoinPath(this.unzippedPath, entry.path);
             writeFilePromises.push(
-              new Promise((resolve, reject) => {
-                try {
-                  entry.pipe(fs.createWriteStream(safelyJoinPath(this.unzippedPath, entry.path))).on("finish", () => {
-                    result.status[entry.path] = { success: true, path: safelyJoinPath(this.unzippedPath, entry.path) };
-                    resolve();
+              new Promise<void>((resolve, reject) => {
+                const writeStream = fs.createWriteStream(outputPath, { flags: "wx", mode: 0o600 });
+                let writtenBytes = 0;
+                let exceededLimit = false;
+                let settled = false;
+
+                const removePartialFile = () => {
+                  fs.promises.unlink(outputPath).catch(err => {
+                    if (err.code !== "ENOENT") {
+                      winston.warn(`Failed to remove partial unzipped file ${outputPath}: ${err.message}`);
+                    }
                   });
-                  entry.on("error", reject);
-                } catch (e) {
-                  reject(e);
-                }
+                };
+
+                const finishError = (err: Error) => {
+                  if (settled) return;
+                  settled = true;
+                  writeStream.destroy();
+                  removePartialFile();
+                  reject(err);
+                };
+
+                writeStream.on("error", finishError);
+                entry.on("error", finishError);
+
+                // Enforce the actual decompressed size even if the ZIP header lies about uncompressedSize.
+                entry.on("data", (chunk: Buffer) => {
+                  if (exceededLimit || settled) return;
+                  writtenBytes += chunk.length;
+                  if (writtenBytes > sizeLimit) {
+                    exceededLimit = true;
+                    writeStream.destroy();
+                    removePartialFile();
+                    result.status[entry.path] = { sizeExceededLimit: true };
+                    return;
+                  }
+                  if (!writeStream.write(chunk)) {
+                    entry.pause();
+                    writeStream.once("drain", () => {
+                      if (!exceededLimit && !settled) entry.resume();
+                    });
+                  }
+                });
+
+                entry.on("end", () => {
+                  if (settled) return;
+                  if (exceededLimit) {
+                    settled = true;
+                    resolve();
+                    return;
+                  }
+                  writeStream.end();
+                });
+
+                writeStream.on("finish", () => {
+                  if (settled || exceededLimit) return;
+                  settled = true;
+                  result.status[entry.path] = { success: true, path: outputPath };
+                  resolve();
+                });
               })
             );
 
