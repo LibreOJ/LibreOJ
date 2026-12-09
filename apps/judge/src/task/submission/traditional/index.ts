@@ -26,7 +26,7 @@ import {
 import { getFile } from "../../../file";
 import { ConfigurationError } from "../../../error";
 import { runBuiltinChecker } from "../../../checkers/builtin";
-import { runCustomChecker, validateCustomChecker } from "../../../checkers/custom";
+import { CheckerFileSource, runCustomChecker, validateCustomChecker } from "../../../checkers/custom";
 import * as fsNative from "../../../fsNative";
 
 import { runCommonTask, getExtraSourceFiles } from "../common";
@@ -116,26 +116,31 @@ async function runTestcase(
     score: 0
   };
 
+  const inputSource: CheckerFileSource = isSample
+    ? { data: sample.inputData }
+    : { filePath: getFile(task.extraInfo.testData[testcase.inputFile]) };
+  const answerSource: CheckerFileSource = isSample
+    ? { data: sample.outputData }
+    : { filePath: getFile(task.extraInfo.testData[testcase.outputFile]) };
+
   const binaryDirectory: MappedPath = {
     outside: compileResult.binaryDirectory,
     inside: SANDBOX_INSIDE_PATH_BINARY
   };
-  const workingDirectory = {
-    outside: safelyJoinPath(taskWorkingDirectory, "working"),
+  const workingDirectory: MappedPath = {
+    outside: safelyJoinPath(taskWorkingDirectory, "user-working"),
     inside: SANDBOX_INSIDE_PATH_WORKING
   };
+  const tempDirectoryOutside = safelyJoinPath(taskWorkingDirectory, "user-temp");
 
-  const tempDirectoryOutside = safelyJoinPath(taskWorkingDirectory, "temp");
-
-  await Promise.all([fsNative.ensureDirSync(workingDirectory.outside), fsNative.ensureDir(tempDirectoryOutside)]);
+  await Promise.all([fsNative.ensureDir(workingDirectory.outside), fsNative.ensureDir(tempDirectoryOutside)]);
 
   const inputFile = safelyJoinPath(workingDirectory, judgeInfo.fileIo ? judgeInfo.fileIo.inputFilename : uuid());
-
-  const writeInputFile = () => {
-    if (isSample) return fs.promises.writeFile(inputFile.outside, sample.inputData);
-    else return fsNative.copy(getFile(task.extraInfo.testData[testcase.inputFile]), inputFile.outside);
-  };
-  await writeInputFile();
+  if ("data" in inputSource) {
+    await fs.promises.writeFile(inputFile.outside, inputSource.data);
+  } else {
+    await fsNative.copy(inputSource.filePath, inputFile.outside);
+  }
 
   const outputFile = safelyJoinPath(workingDirectory, judgeInfo.fileIo ? judgeInfo.fileIo.outputFilename : uuid());
   const stderrFile = safelyJoinPath(workingDirectory, uuid());
@@ -199,32 +204,32 @@ async function runTestcase(
   result.time = sandboxResult.time / 1e6;
   result.memory = sandboxResult.memory / 1024;
 
-  // Finished running user's program, now run checker
+  // Finished running user's program, now run checker in its own isolated directories
   if (!result.status) {
-    // The input file may be modified by user's program
-    await writeInputFile();
-
-    const answerFile = safelyJoinPath(workingDirectory, uuid());
-
-    if (isSample) await fs.promises.writeFile(answerFile.outside, sample.outputData);
-    else await fsNative.copy(getFile(task.extraInfo.testData[testcase.outputFile]), answerFile.outside);
-
-    const checkerResult =
-      judgeInfo.checker.type === "custom"
-        ? await runCustomChecker(
-            task.taskId,
-            judgeInfo.checker,
-            judgeInfo.checker.timeLimit || judgeInfo.timeLimit,
-            judgeInfo.checker.memoryLimit || judgeInfo.memoryLimit,
-            customCheckerCompileResult,
-            inputFile,
-            outputFile,
-            answerFile,
-            task.extraInfo.submissionContent.code,
-            workingDirectory,
-            tempDirectoryOutside
-          )
-        : await runBuiltinChecker(outputFile.outside, answerFile.outside, judgeInfo.checker);
+    let checkerResult;
+    if (judgeInfo.checker.type === "custom") {
+      checkerResult = await runCustomChecker(
+        task.taskId,
+        judgeInfo.checker,
+        judgeInfo.checker.timeLimit || judgeInfo.timeLimit,
+        judgeInfo.checker.memoryLimit || judgeInfo.memoryLimit,
+        customCheckerCompileResult,
+        inputSource,
+        { filePath: outputFile.outside, move: true },
+        answerSource,
+        task.extraInfo.submissionContent.code,
+        taskWorkingDirectory
+      );
+    } else {
+      let answerFilePath: string;
+      if ("data" in answerSource) {
+        answerFilePath = safelyJoinPath(taskWorkingDirectory, "sample-answer");
+        await fs.promises.writeFile(answerFilePath, answerSource.data);
+      } else {
+        answerFilePath = answerSource.filePath;
+      }
+      checkerResult = await runBuiltinChecker(outputFile.outside, answerFilePath, judgeInfo.checker);
+    }
 
     // Return string means checker error
     if (isOmittableString(checkerResult)) {

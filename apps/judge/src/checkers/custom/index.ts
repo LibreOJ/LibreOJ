@@ -1,18 +1,29 @@
+import fs from "fs";
+
+import { v4 as uuid } from "uuid";
 import { SandboxResult } from "simple-sandbox";
 
-import { CpuAffinityStrategy, runSandbox, SANDBOX_INSIDE_PATH_BINARY } from "../../sandbox";
+import {
+  CpuAffinityStrategy,
+  runSandbox,
+  SANDBOX_INSIDE_PATH_BINARY,
+  SANDBOX_INSIDE_PATH_WORKING
+} from "../../sandbox";
 import { CompileResultSuccess } from "../../compile";
 import getLanguage from "../../languages";
 import { ConfigurationError } from "../../error";
-import { MappedPath } from "../../utils";
+import { MappedPath, safelyJoinPath, ensureDirectoryEmpty } from "../../utils";
 import { OmittableString } from "../../omittableString";
+import * as fsNative from "../../fsNative";
 
 import { CheckerResult, CheckerTypeCustom } from "..";
+
+export type CheckerFileSource = { data: string } | { filePath: string; move?: boolean };
 
 export interface CustomChecker {
   /**
    * A function to validate the checker's config, e.g. a testlib checker could only be written in the cpp language.
-   * @returns The error message, will trigger a Confi
+   * @returns The error message, will trigger a ConfigurationError
    */
   validate?(checker: CheckerTypeCustom): string;
 
@@ -56,19 +67,51 @@ export function validateCustomChecker(checker: CheckerTypeCustom) {
   }
 }
 
+async function materializeCheckerSource(source: CheckerFileSource, dstPath: string): Promise<void> {
+  if ("data" in source) {
+    await fs.promises.writeFile(dstPath, source.data);
+  } else if (source.move) {
+    try {
+      await fs.promises.rename(source.filePath, dstPath);
+    } catch (e) {
+      if (e.code !== "EXDEV") throw e;
+      await fsNative.copy(source.filePath, dstPath);
+    }
+  } else {
+    await fsNative.copy(source.filePath, dstPath);
+  }
+}
+
 export async function runCustomChecker(
   taskId: string,
   checker: CheckerTypeCustom,
   timeLimit: number,
   memoryLimit: number,
   checkerCompileResult: CompileResultSuccess,
-  inputFile: MappedPath,
-  outputFile: MappedPath,
-  answerFile: MappedPath,
+  inputSource: CheckerFileSource,
+  outputSource: CheckerFileSource,
+  answerSource: CheckerFileSource,
   code: string,
-  workingDirectory: MappedPath,
-  tempDirectoryOutside: string
+  taskWorkingDirectory: string
 ) {
+  const workingDirectory: MappedPath = {
+    outside: safelyJoinPath(taskWorkingDirectory, "checker-working"),
+    inside: SANDBOX_INSIDE_PATH_WORKING
+  };
+  const tempDirectoryOutside = safelyJoinPath(taskWorkingDirectory, "checker-temp");
+
+  await Promise.all([ensureDirectoryEmpty(workingDirectory.outside), ensureDirectoryEmpty(tempDirectoryOutside)]);
+
+  const inputFile = safelyJoinPath(workingDirectory, uuid());
+  const outputFile = safelyJoinPath(workingDirectory, uuid());
+  const answerFile = safelyJoinPath(workingDirectory, uuid());
+
+  await Promise.all([
+    materializeCheckerSource(inputSource, inputFile.outside),
+    materializeCheckerSource(outputSource, outputFile.outside),
+    materializeCheckerSource(answerSource, answerFile.outside)
+  ]);
+
   return await customCheckerInterfaces[checker.interface].runChecker(
     checker,
     inputFile,

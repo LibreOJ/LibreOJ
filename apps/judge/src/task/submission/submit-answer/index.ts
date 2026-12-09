@@ -1,20 +1,15 @@
 import fs from "fs";
 
-import { v4 as uuid } from "uuid";
-
 import { JudgeInfoSubmitAnswer, TestcaseConfig } from "./judgeInfo";
 
 import { SubmissionTask, ProblemSample } from "..";
 import { compile, CompileResultSuccess } from "../../../compile";
-import { SANDBOX_INSIDE_PATH_WORKING } from "../../../sandbox";
 import { serverSideConfig } from "../../../config";
-import { safelyJoinPath } from "../../../utils";
 import { isOmittableString, OmittableString, readFileOmitted, prependOmittableString } from "../../../omittableString";
 import { getFile } from "../../../file";
 import { ConfigurationError } from "../../../error";
 import { runBuiltinChecker } from "../../../checkers/builtin";
-import { runCustomChecker, validateCustomChecker } from "../../../checkers/custom";
-import * as fsNative from "../../../fsNative";
+import { CheckerFileSource, runCustomChecker, validateCustomChecker } from "../../../checkers/custom";
 
 import { runCommonTask } from "../common";
 import { SubmissionFileUnzipResult } from "../submissionFile";
@@ -103,28 +98,13 @@ async function runTestcase(
   } else if (!fileUnzipResult?.success) {
     result.status = TestcaseStatusSubmitAnswer.FileError;
   } else {
-    const workingDirectory = {
-      outside: safelyJoinPath(taskWorkingDirectory, "working"),
-      inside: SANDBOX_INSIDE_PATH_WORKING
-    };
+    const inputSource: CheckerFileSource = testcase.inputFile
+      ? { filePath: getFile(task.extraInfo.testData[testcase.inputFile]) }
+      : { data: "" };
+    const answerFilePath = getFile(task.extraInfo.testData[testcase.outputFile]);
 
-    const tempDirectory = safelyJoinPath(taskWorkingDirectory, "temp");
-
-    await Promise.all([fsNative.ensureDir(workingDirectory.outside), fsNative.ensureDir(tempDirectory)]);
-
-    const inputFile = safelyJoinPath(workingDirectory, uuid());
-    if (testcase.inputFile)
-      await fsNative.copy(getFile(task.extraInfo.testData[testcase.inputFile]), inputFile.outside);
-    else await fs.promises.writeFile(inputFile.outside, "");
-
-    const answerFile = safelyJoinPath(workingDirectory, uuid());
-    await fsNative.copy(getFile(task.extraInfo.testData[testcase.outputFile]), answerFile.outside);
-
-    const outputFile = safelyJoinPath(workingDirectory, uuid());
-    await fsNative.copy(fileUnzipResult.path, outputFile.outside);
-
-    result.userOutput = await readFileOmitted(outputFile.outside, serverSideConfig.limit.dataDisplayForSubmitAnswer);
-    result.userOutputLength = (await fs.promises.stat(outputFile.outside)).size;
+    result.userOutput = await readFileOmitted(fileUnzipResult.path, serverSideConfig.limit.dataDisplayForSubmitAnswer);
+    result.userOutputLength = (await fs.promises.stat(fileUnzipResult.path)).size;
 
     const checkerResult =
       judgeInfo.checker.type === "custom"
@@ -134,14 +114,13 @@ async function runTestcase(
             judgeInfo.checker.timeLimit,
             judgeInfo.checker.memoryLimit,
             customCheckerCompileResult,
-            inputFile,
-            outputFile,
-            answerFile,
+            inputSource,
+            { filePath: fileUnzipResult.path },
+            { filePath: answerFilePath },
             null,
-            workingDirectory,
-            tempDirectory
+            taskWorkingDirectory
           )
-        : await runBuiltinChecker(outputFile.outside, answerFile.outside, judgeInfo.checker);
+        : await runBuiltinChecker(fileUnzipResult.path, answerFilePath, judgeInfo.checker);
 
     // Return string means checker error
     if (isOmittableString(checkerResult)) {
