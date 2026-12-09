@@ -172,7 +172,7 @@ export async function findUnsupportedEntryInDirectory(dirPath: string, relativeB
     if (entry.isDirectory()) {
       const nested = await findUnsupportedEntryInDirectory(entryPath, entryRelativePath);
       if (nested) return nested;
-    } else if (!entry.isFile()) {
+    } else if (!entry.isFile() && !entry.isSymbolicLink()) {
       return entryRelativePath;
     }
   }

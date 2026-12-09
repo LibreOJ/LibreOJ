@@ -290,7 +290,7 @@ async function doCompile(
           compileTaskHash,
           success: false,
           message: prependOmittableString(
-            `Compilation produced an unsupported non-regular file: ${unsupportedEntry}.\n\n`,
+            `Compilation produced an unsupported special file: ${unsupportedEntry}.\n\n`,
             message,
             true
           )
