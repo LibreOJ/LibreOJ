@@ -1,3 +1,5 @@
+import fs from "fs";
+
 import { SandboxResult } from "simple-sandbox";
 
 import {
@@ -18,7 +20,7 @@ import { ensureHostIoDirectory, writeHostFileExclusive } from "../../safeFs";
 
 import { CheckerResult, CheckerTypeCustom } from "..";
 
-export type CheckerFileSource = { data: string } | { filePath: string };
+export type CheckerFileSource = { data: string } | { filePath: string; move?: boolean };
 
 export interface CustomChecker {
   /**
@@ -72,6 +74,13 @@ export function validateCustomChecker(checker: CheckerTypeCustom) {
 async function materializeCheckerSource(source: CheckerFileSource, dstPath: string): Promise<void> {
   if ("data" in source) {
     await writeHostFileExclusive(dstPath, source.data, 0o644);
+  } else if (source.move) {
+    try {
+      await fs.promises.rename(source.filePath, dstPath);
+    } catch (e) {
+      if (e.code !== "EXDEV") throw e;
+      await fsNative.copy(source.filePath, dstPath);
+    }
   } else {
     await fsNative.copy(source.filePath, dstPath);
   }
@@ -84,7 +93,7 @@ export async function runCustomChecker(
   memoryLimit: number,
   checkerCompileResult: CompileResultSuccess,
   inputSource: CheckerFileSource,
-  outputFilePath: string,
+  outputSource: CheckerFileSource,
   answerSource: CheckerFileSource,
   code: string,
   taskWorkingDirectory: string
@@ -113,7 +122,7 @@ export async function runCustomChecker(
 
   await Promise.all([
     materializeCheckerSource(inputSource, inputFile.outside),
-    fsNative.copy(outputFilePath, outputFile.outside),
+    materializeCheckerSource(outputSource, outputFile.outside),
     materializeCheckerSource(answerSource, answerFile.outside)
   ]);
 

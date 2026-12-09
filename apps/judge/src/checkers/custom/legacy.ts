@@ -1,8 +1,9 @@
+import fs from "fs";
+
 import { SandboxStatus } from "simple-sandbox";
 
 import { safelyJoinPath, readFileLimited } from "../../utils";
 import { readFileOmitted } from "../../omittableString";
-import * as fsNative from "../../fsNative";
 import { createHostIoWriteFd, writeHostFileExclusive } from "../../safeFs";
 
 import { CustomChecker } from ".";
@@ -23,9 +24,9 @@ export const checker: CustomChecker = {
     const stderrFilePath = safelyJoinPath(ioDirectory, "stderr");
 
     await Promise.all([
-      fsNative.copy(outputFile.outside, safelyJoinPath(workingDirectory.outside, "user_out")),
-      fsNative.copy(inputFile.outside, safelyJoinPath(workingDirectory.outside, "input")),
-      fsNative.copy(answerFile.outside, safelyJoinPath(workingDirectory.outside, "answer")),
+      fs.promises.rename(outputFile.outside, safelyJoinPath(workingDirectory.outside, "user_out")),
+      fs.promises.rename(inputFile.outside, safelyJoinPath(workingDirectory.outside, "input")),
+      fs.promises.rename(answerFile.outside, safelyJoinPath(workingDirectory.outside, "answer")),
       writeHostFileExclusive(safelyJoinPath(workingDirectory.outside, "code"), code || "", 0o644)
     ]);
 

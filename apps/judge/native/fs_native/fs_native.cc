@@ -187,6 +187,23 @@ void copyRegularFileFd(
         throwFsError("openat(" + dstPath + ")", errno);
     }
 
+#ifdef __linux__
+    constexpr size_t MAX_COPY_CHUNK = 0x40000000;
+    while (true) {
+        ssize_t copied = copy_file_range(srcFd, nullptr, dstFd.get(), nullptr, MAX_COPY_CHUNK, 0);
+        if (copied == 0) {
+            return;
+        }
+        if (copied < 0) {
+            if (errno == EINTR) continue;
+            if (errno == EXDEV || errno == ENOSYS || errno == EOPNOTSUPP || errno == EINVAL) {
+                break;
+            }
+            throwFsError("copy_file_range(" + srcPath + " -> " + dstPath + ")", errno);
+        }
+    }
+#endif
+
     constexpr size_t BUFFER_SIZE = 64 * 1024;
     std::vector<char> buffer(BUFFER_SIZE);
     while (true) {

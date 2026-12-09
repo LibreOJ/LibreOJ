@@ -276,14 +276,15 @@ async function runTestcase(
   if (!result.status) {
     let checkerResult;
     if (judgeInfo.checker.type === "custom") {
+      const checkerInputSource: CheckerFileSource = ioInputPath ? { filePath: ioInputPath, move: true } : inputSource;
       checkerResult = await runCustomChecker(
         task.taskId,
         judgeInfo.checker,
         judgeInfo.checker.timeLimit || judgeInfo.timeLimit,
         judgeInfo.checker.memoryLimit || judgeInfo.memoryLimit,
         customCheckerCompileResult,
-        inputSource,
-        verifiedUserOutputPath,
+        checkerInputSource,
+        { filePath: verifiedUserOutputPath, move: true },
         answerSource,
         task.extraInfo.submissionContent.code,
         taskWorkingDirectory

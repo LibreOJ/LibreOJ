@@ -116,7 +116,7 @@ async function runTestcase(
             judgeInfo.checker.memoryLimit,
             customCheckerCompileResult,
             inputSource,
-            fileUnzipResult.path,
+            { filePath: fileUnzipResult.path },
             { filePath: answerFilePath },
             null,
             taskWorkingDirectory
