@@ -1,9 +1,6 @@
 import fs from "fs";
 import path from "path";
 
-import * as fsNative from "./fsNative";
-import { Disposer, FileDescriptor } from "./posixUtils";
-
 /* eslint-disable no-bitwise */
 const OPEN_READ_REGULAR_FLAGS = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
 const OPEN_WRITE_NEW_HOST_FILE_FLAGS =
@@ -32,11 +29,6 @@ export function assertValidSingleFilename(filename: string, label: string): void
   if (!isValidSingleFilename(filename)) {
     throw new Error(`Invalid ${label}: ${JSON.stringify(filename)}`);
   }
-}
-
-export async function ensureHostIoDirectory(dirPath: string): Promise<void> {
-  await fsNative.ensureDir(dirPath);
-  await fs.promises.chmod(dirPath, 0o700);
 }
 
 export async function openRegularFileReadOnly(filePath: string): Promise<fs.promises.FileHandle | null> {
@@ -79,86 +71,27 @@ export async function writeHostFileExclusive(filePath: string, data: string | Bu
   }
 }
 
-function openRawFd(filePath: string, flags: number, mode?: number): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const callback = (err: Error, fd: number) => {
-      if (err) reject(err);
-      else resolve(fd);
-    };
-    if (mode === undefined) fs.open(filePath, flags, callback);
-    else fs.open(filePath, flags, mode, callback);
-  });
-}
-
-function fstatRawFd(fd: number): Promise<fs.Stats> {
-  return new Promise((resolve, reject) => {
-    fs.fstat(fd, (err, stat) => {
-      if (err) reject(err);
-      else resolve(stat);
-    });
-  });
-}
-
-export async function createHostIoWriteFd(filePath: string, disposer: Disposer, mode = 0o600): Promise<FileDescriptor> {
-  const fd = await openRawFd(filePath, OPEN_WRITE_NEW_HOST_FILE_FLAGS, mode);
-  return new FileDescriptor(fd, disposer);
-}
-
-export async function openHostReadOnlyFd(filePath: string, disposer: Disposer): Promise<FileDescriptor> {
-  let fd: number;
-  try {
-    fd = await openRawFd(filePath, OPEN_READ_REGULAR_FLAGS);
-  } catch (e) {
-    if (e.code === "ELOOP" || e.code === "EISDIR" || e.code === "ENXIO") {
-      throw new NonRegularFileError(filePath, e.code);
-    }
-    throw e;
-  }
-
-  try {
-    const stat = await fstatRawFd(fd);
-    if (!stat.isFile()) {
-      throw new NonRegularFileError(filePath, "NOT_REGULAR_FILE");
-    }
-    return new FileDescriptor(fd, disposer);
-  } catch (e) {
-    fs.closeSync(fd);
-    throw e;
-  }
-}
-
 /**
- * Safely extract a user-produced regular file from a sandbox-writable directory
- * into a host-only directory without following symlinks or blocking on special files.
+ * Safely move a verified regular file out of a sandbox-writable directory without
+ * following symlinks or blocking on special files.
  */
-export async function extractRegularFileFromSandbox(sandboxFilePath: string, hostDestPath: string): Promise<boolean> {
-  let handle: fs.promises.FileHandle;
-  try {
-    handle = await openRegularFileReadOnly(sandboxFilePath);
-  } catch (e) {
-    if (e instanceof NonRegularFileError) return false;
-    throw e;
+export async function moveVerifiedRegularFile(srcPath: string, dstPath: string): Promise<void> {
+  const handle = await openRegularFileReadOnly(srcPath);
+  if (!handle) {
+    throw new Error(`Expected regular file to exist at ${srcPath}`);
   }
-
-  if (!handle) return false;
 
   try {
     const srcStat = await handle.stat();
-    await fs.promises.rename(sandboxFilePath, hostDestPath);
+    await fs.promises.rename(srcPath, dstPath);
 
-    const dstStat = await fs.promises.lstat(hostDestPath);
+    const dstStat = await fs.promises.lstat(dstPath);
     if (!dstStat.isFile() || dstStat.dev !== srcStat.dev || dstStat.ino !== srcStat.ino) {
-      await fs.promises.unlink(hostDestPath).catch(e => {
+      await fs.promises.unlink(dstPath).catch(e => {
         if (e.code !== "ENOENT") throw e;
       });
-      throw new Error(`Extracted file identity mismatch for ${hostDestPath}`);
+      throw new Error(`Moved file identity mismatch for ${dstPath}`);
     }
-
-    if (typeof process.getuid === "function" && process.getuid() === 0) {
-      await handle.chown(0, 0);
-    }
-    await handle.chmod(0o600);
-    return true;
   } finally {
     await handle.close();
   }

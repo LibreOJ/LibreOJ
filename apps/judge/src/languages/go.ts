@@ -16,6 +16,9 @@ export const languageConfig: LanguageConfig<CompileAndRunOptionsGo> = {
     time: 10000,
     memory: 1024 * 1024 * 1024 * 2,
     process: 50,
+    stdout: `${binaryDirectoryInside}/message.txt`,
+    stderr: `${binaryDirectoryInside}/message.txt`,
+    messageFile: "message.txt",
     workingDirectory: binaryDirectoryInside,
     environments: {
       GOCACHE: "/tmp"

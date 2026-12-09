@@ -10,8 +10,6 @@ export const checker: CustomChecker = {
     answerFile,
     code,
     workingDirectory,
-    ioDirectory,
-    disposer,
     runSandboxForCustomChecker
   ) {
     const sandboxResult = await runSandboxForCustomChecker(null, null, null, [

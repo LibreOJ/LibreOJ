@@ -1,8 +1,8 @@
 import { SandboxStatus } from "simple-sandbox";
 
 import { safelyJoinPath } from "../../utils";
-import { prependOmittableString, readFileOmitted } from "../../omittableString";
-import { createHostIoWriteFd } from "../../safeFs";
+import { OmittableString, prependOmittableString, readFileOmitted } from "../../omittableString";
+import { NonRegularFileError } from "../../safeFs";
 
 import { CustomChecker } from ".";
 
@@ -20,28 +20,29 @@ export const checker: CustomChecker = {
     answerFile,
     code,
     workingDirectory,
-    ioDirectory,
-    disposer,
     runSandboxForCustomChecker
   ) {
-    const messageFilePath = safelyJoinPath(ioDirectory, "stderr");
-    const stderrFd = await createHostIoWriteFd(messageFilePath, disposer);
-    let sandboxResult;
-    try {
-      sandboxResult = await runSandboxForCustomChecker(inputFile.inside, null, stderrFd, [
-        inputFile.inside,
-        outputFile.inside
-      ]);
-    } finally {
-      stderrFd.close();
-    }
+    const messageFile = safelyJoinPath(workingDirectory, "message.txt");
+
+    const sandboxResult = await runSandboxForCustomChecker(inputFile.inside, null, messageFile.inside, [
+      inputFile.inside,
+      outputFile.inside
+    ]);
 
     if (sandboxResult.status !== SandboxStatus.OK) {
       return `Custom checker encountered a ${SandboxStatus[sandboxResult.status]}`;
     }
 
     const MESSAGE_LENGTH_LIMIT = 256;
-    const message = await readFileOmitted(messageFilePath, MESSAGE_LENGTH_LIMIT);
+    let message: OmittableString;
+    try {
+      message = await readFileOmitted(messageFile.outside, MESSAGE_LENGTH_LIMIT);
+    } catch (e) {
+      if (e instanceof NonRegularFileError) {
+        return "QDUOJ checker produced a non-regular message file";
+      }
+      throw e;
+    }
     const friendlyMessage = message || "(empty)";
 
     if (!(sandboxResult.code in QduOjCheckerReturnCode)) {

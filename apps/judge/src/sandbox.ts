@@ -108,7 +108,6 @@ export interface SandboxMountDirectory {
 }
 
 export const SANDBOX_INSIDE_PATH_BINARY = "/sandbox/binary";
-export const SANDBOX_INSIDE_PATH_DATA = "/sandbox/data";
 export const SANDBOX_INSIDE_PATH_WORKING = "/sandbox/working";
 export const SANDBOX_INSIDE_PATH_SOURCE = "/sandbox/source";
 

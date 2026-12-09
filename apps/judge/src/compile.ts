@@ -20,16 +20,11 @@ import config, { serverSideConfig } from "./config";
 import { runTaskQueued } from "./taskQueue";
 import { getFile, getFileHash } from "./file";
 import * as fsNative from "./fsNative";
-import { Disposer } from "./posixUtils";
-import {
-  assertValidSingleFilename,
-  createHostIoWriteFd,
-  ensureHostIoDirectory,
-  findUnsupportedEntryInDirectory
-} from "./safeFs";
+import { assertValidSingleFilename, findUnsupportedEntryInDirectory, NonRegularFileError } from "./safeFs";
 
-export interface CompilationConfig extends Omit<SandboxConfigBase, "stdin" | "stdout" | "stderr"> {
-  captureExtraInfoFromStdout?: boolean; // Capture compiler stdout as extraInfo and stderr as compiler message
+export interface CompilationConfig extends SandboxConfigBase {
+  messageFile?: string; // The file contains the message to display for user (in the binary directory)
+  extraInfoFile?: string; // The file contains the extra information for running the compiled program (in the binary directory)
   workingDirectory: string; // The working directory for the compiler or script
 }
 
@@ -205,7 +200,6 @@ async function doCompile(
 ): Promise<CompileResult> {
   const { sourceFilename, binarySizeLimit } = languageConfig.getMetaOptions(compileTask.compileAndRunOptions);
 
-  const ioDirectory = safelyJoinPath(taskWorkingDirectory, "io");
   const sourceDirectory: MappedPath = {
     outside: safelyJoinPath(taskWorkingDirectory, "source"),
     inside: SANDBOX_INSIDE_PATH_SOURCE
@@ -218,7 +212,6 @@ async function doCompile(
   const tempDirectoryOutside = safelyJoinPath(taskWorkingDirectory, "temp");
 
   await Promise.all([
-    ensureHostIoDirectory(ioDirectory),
     ensureDirectoryEmpty(sourceDirectory.outside),
     ensureDirectoryEmpty(binaryDirectory.outside),
     ensureDirectoryEmpty(tempDirectoryOutside)
@@ -242,48 +235,65 @@ async function doCompile(
     compileAndRunOptions: compileTask.compileAndRunOptions
   });
 
-  const messageFilePath = safelyJoinPath(ioDirectory, "message.txt");
-  const extraInfoFilePath = compileConfig.captureExtraInfoFromStdout
-    ? safelyJoinPath(ioDirectory, "extra-info.txt")
-    : null;
-
-  const compileIoDisposer = new Disposer();
-  let sandboxResult;
-  try {
-    const messageFd = await createHostIoWriteFd(messageFilePath, compileIoDisposer);
-    const extraInfoFd = extraInfoFilePath ? await createHostIoWriteFd(extraInfoFilePath, compileIoDisposer) : null;
-
-    // The `taskId` parameter of `runSandbox` is just used to cancel the sandbox
-    // But compilation couldn't be cancelled since multiple submissions may share the same compilation
-    sandboxResult = await runSandbox(null, {
-      ...compileConfig,
-      stdout: extraInfoFd || messageFd,
-      stderr: messageFd,
-      tempDirectoryOutside,
-      extraMounts: [
-        {
-          mappedPath: sourceDirectory,
-          readOnly: true
-        },
-        {
-          mappedPath: binaryDirectory,
-          readOnly: false
-        }
-      ],
-      cpuAffinity: CpuAffinityStrategy.Compiler
-    });
-  } finally {
-    compileIoDisposer.dispose();
-  }
+  // The `taskId` parameter of `runSandbox` is just used to cancel the sandbox
+  // But compilation couldn't be cancelled since multiple submissions may share the same compilation
+  const sandboxResult = await runSandbox(null, {
+    ...compileConfig,
+    tempDirectoryOutside,
+    extraMounts: [
+      {
+        mappedPath: sourceDirectory,
+        readOnly: true
+      },
+      {
+        mappedPath: binaryDirectory,
+        readOnly: false
+      }
+    ],
+    cpuAffinity: CpuAffinityStrategy.Compiler
+  });
 
   const EXTRA_INFO_LENGTH_LIMIT = 4096;
-  const [message, extraInfo] = await Promise.all([
-    readFileOmitted(messageFilePath, serverSideConfig.limit.compilerMessage).then(result => result || ""),
-    extraInfoFilePath ? readFileLimited(extraInfoFilePath, EXTRA_INFO_LENGTH_LIMIT) : null
-  ]);
+  const messageFile = safelyJoinPath(binaryDirectory, compileConfig.messageFile);
+  const extraInfoFile = compileConfig.extraInfoFile && safelyJoinPath(binaryDirectory, compileConfig.extraInfoFile);
+  let extraInfoNonRegular = false;
+  let message: OmittableString;
+  let extraInfo: string;
+  try {
+    [message, extraInfo] = await Promise.all([
+      readFileOmitted(messageFile.outside, serverSideConfig.limit.compilerMessage)
+        .then(result => result || "")
+        .catch(e => {
+          if (e instanceof NonRegularFileError) return "";
+          throw e;
+        }),
+      extraInfoFile
+        ? readFileLimited(extraInfoFile.outside, EXTRA_INFO_LENGTH_LIMIT).catch(e => {
+            if (e instanceof NonRegularFileError) {
+              extraInfoNonRegular = true;
+              return null;
+            }
+            throw e;
+          })
+        : null
+    ]);
+  } finally {
+    await Promise.all([
+      fsNative.remove(messageFile.outside),
+      extraInfoFile ? fsNative.remove(extraInfoFile.outside) : null
+    ]);
+  }
 
   if (sandboxResult.status === SandboxStatus.OK) {
     if (sandboxResult.code === 0) {
+      if (extraInfoNonRegular) {
+        return {
+          compileTaskHash,
+          success: false,
+          message: prependOmittableString("Compilation produced a non-regular extra info file.\n\n", message, true)
+        };
+      }
+
       const unsupportedEntry = await findUnsupportedEntryInDirectory(binaryDirectory.outside);
       if (unsupportedEntry) {
         return {

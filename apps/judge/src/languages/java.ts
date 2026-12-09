@@ -22,7 +22,10 @@ export const languageConfig: LanguageConfig<CompileAndRunOptionsJava> = {
     time: 20000,
     memory: 1024 * 1024 * 1024 * 2,
     process: 30,
-    captureExtraInfoFromStdout: true,
+    stdout: `${binaryDirectoryInside}/classname.txt`,
+    stderr: `${binaryDirectoryInside}/message.txt`,
+    messageFile: "message.txt",
+    extraInfoFile: "classname.txt",
     workingDirectory: binaryDirectoryInside
   }),
   run: ({ binaryDirectoryInside, stdinFile, stdoutFile, stderrFile, parameters, compileResultExtraInfo }) => ({

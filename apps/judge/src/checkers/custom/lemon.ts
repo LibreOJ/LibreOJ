@@ -2,7 +2,7 @@ import { v4 as uuid } from "uuid";
 import { SandboxStatus } from "simple-sandbox";
 
 import { safelyJoinPath, readFileLimited } from "../../utils";
-import { readFileOmitted, OmittableString } from "../../omittableString";
+import { OmittableString, readFileOmitted } from "../../omittableString";
 import { NonRegularFileError } from "../../safeFs";
 
 import { CustomChecker } from ".";
@@ -15,8 +15,6 @@ export const checker: CustomChecker = {
     answerFile,
     code,
     workingDirectory,
-    ioDirectory,
-    disposer,
     runSandboxForCustomChecker
   ) {
     const scoreFile = safelyJoinPath(workingDirectory, uuid());
@@ -36,11 +34,11 @@ export const checker: CustomChecker = {
     }
 
     const SCORE_LENGTH_LIMIT = 10;
+    const MESSAGE_LENGTH_LIMIT = 256;
     let scoreText: string;
     let message: OmittableString;
     try {
       scoreText = await readFileLimited(scoreFile.outside, SCORE_LENGTH_LIMIT);
-      const MESSAGE_LENGTH_LIMIT = 256;
       message = await readFileOmitted(messageFile.outside, MESSAGE_LENGTH_LIMIT);
     } catch (e) {
       if (e instanceof NonRegularFileError) {

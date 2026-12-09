@@ -1,7 +1,7 @@
 import { SandboxStatus } from "simple-sandbox";
 
 import { safelyJoinPath } from "../../utils";
-import { prependOmittableString, readFileOmitted, OmittableString } from "../../omittableString";
+import { OmittableString, prependOmittableString, readFileOmitted } from "../../omittableString";
 import { NonRegularFileError } from "../../safeFs";
 
 import { CustomChecker } from ".";
@@ -19,8 +19,6 @@ export const checker: CustomChecker = {
     answerFile,
     code,
     workingDirectory,
-    ioDirectory,
-    disposer,
     runSandboxForCustomChecker
   ) {
     const sandboxResult = await runSandboxForCustomChecker(outputFile.inside, null, null, [

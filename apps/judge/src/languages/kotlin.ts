@@ -24,6 +24,9 @@ export const languageConfig: LanguageConfig<CompileAndRunOptionsKotlin> = {
     time: 20000,
     memory: 1024 * 1024 * 1024 * 2,
     process: 30,
+    stdout: `${binaryDirectoryInside}/message.txt`,
+    stderr: `${binaryDirectoryInside}/message.txt`,
+    messageFile: "message.txt",
     workingDirectory: binaryDirectoryInside
   }),
   run: ({ binaryDirectoryInside, stdinFile, stdoutFile, stderrFile, parameters }) => ({
