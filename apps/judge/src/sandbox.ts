@@ -108,6 +108,7 @@ export interface SandboxMountDirectory {
 }
 
 export const SANDBOX_INSIDE_PATH_BINARY = "/sandbox/binary";
+export const SANDBOX_INSIDE_PATH_DATA = "/sandbox/data";
 export const SANDBOX_INSIDE_PATH_WORKING = "/sandbox/working";
 export const SANDBOX_INSIDE_PATH_SOURCE = "/sandbox/source";
 
@@ -163,11 +164,11 @@ export async function startSandbox(taskId: string, sandboxConfig: SandboxConfig)
 
   await Promise.all([
     // Create the mount points in the sandbox rootfs
-    await Promise.all(
+    Promise.all(
       mounts.map(mount => fsNative.ensureDir(safelyJoinPath(config.sandbox.rootfs, mount.mappedPath.inside)))
     ),
     // TODO: Use something like bindfs to set owner for the mount point instead
-    await Promise.all(mounts.map(mount => setSandboxUserPermission(mount.mappedPath.outside, !mount.readOnly)))
+    Promise.all(mounts.map(mount => setSandboxUserPermission(mount.mappedPath.outside, !mount.readOnly)))
   ]);
 
   if (taskId) rpc.ensureNotCanceled(taskId);
@@ -191,9 +192,9 @@ export async function startSandbox(taskId: string, sandboxConfig: SandboxConfig)
     redirectBeforeChroot: false,
     mountProc: true,
     executable,
-    stdin: typeof sandboxConfig.stdin === "object" ? (sandboxConfig.stdin || {}).fd : sandboxConfig.stdin,
-    stdout: typeof sandboxConfig.stdout === "object" ? (sandboxConfig.stdout || {}).fd : sandboxConfig.stdout,
-    stderr: typeof sandboxConfig.stderr === "object" ? (sandboxConfig.stderr || {}).fd : sandboxConfig.stderr,
+    stdin: sandboxConfig.stdin instanceof FileDescriptor ? sandboxConfig.stdin.fd : sandboxConfig.stdin,
+    stdout: sandboxConfig.stdout instanceof FileDescriptor ? sandboxConfig.stdout.fd : sandboxConfig.stdout,
+    stderr: sandboxConfig.stderr instanceof FileDescriptor ? sandboxConfig.stderr.fd : sandboxConfig.stderr,
     user: sandboxUser,
     parameters: [...parametersPrepend, ...(sandboxConfig.parameters || []).filter(x => x != null)],
     environments: Object.entries(environments).map(([key, value]) => `${key}=${value}`),

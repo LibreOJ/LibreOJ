@@ -19,6 +19,8 @@ export class Disposer {
 }
 
 export class FileDescriptor {
+  private closed = false;
+
   constructor(public fd: number, private disposer: Disposer) {
     this.setCloseOnExec(true);
     disposer.add(() => this.close());
@@ -32,6 +34,8 @@ export class FileDescriptor {
   }
 
   close() {
+    if (this.closed) return;
+    this.closed = true;
     posixUtils.close(this.fd);
   }
 }

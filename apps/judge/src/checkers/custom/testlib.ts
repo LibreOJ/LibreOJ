@@ -1,8 +1,8 @@
-import { v4 as uuid } from "uuid";
 import { SandboxStatus } from "simple-sandbox";
 
 import { safelyJoinPath } from "../../utils";
 import { readFileOmitted } from "../../omittableString";
+import { createHostIoWriteFd } from "../../safeFs";
 
 import { CustomChecker } from ".";
 import { parseTestlibMessage } from "..";
@@ -20,21 +20,29 @@ export const checker: CustomChecker = {
     answerFile,
     code,
     workingDirectory,
+    ioDirectory,
+    disposer,
     runSandboxForCustomChecker
   ) {
-    const stderrFile = safelyJoinPath(workingDirectory, uuid());
-    const sandboxResult = await runSandboxForCustomChecker(null, null, stderrFile.inside, [
-      inputFile.inside,
-      outputFile.inside,
-      answerFile.inside
-    ]);
+    const stderrFilePath = safelyJoinPath(ioDirectory, "stderr");
+    const stderrFd = await createHostIoWriteFd(stderrFilePath, disposer);
+    let sandboxResult;
+    try {
+      sandboxResult = await runSandboxForCustomChecker(null, null, stderrFd, [
+        inputFile.inside,
+        outputFile.inside,
+        answerFile.inside
+      ]);
+    } finally {
+      stderrFd.close();
+    }
 
     if (sandboxResult.status !== SandboxStatus.OK) {
       return `Custom checker encountered a ${SandboxStatus[sandboxResult.status]}`;
     }
 
     const MESSAGE_LENGTH_LIMIT = 256;
-    const message = await readFileOmitted(stderrFile.outside, MESSAGE_LENGTH_LIMIT);
+    const message = await readFileOmitted(stderrFilePath, MESSAGE_LENGTH_LIMIT);
 
     return parseTestlibMessage(message);
   }

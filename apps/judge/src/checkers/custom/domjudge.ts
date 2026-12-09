@@ -1,7 +1,8 @@
 import { SandboxStatus } from "simple-sandbox";
 
 import { safelyJoinPath } from "../../utils";
-import { prependOmittableString, readFileOmitted } from "../../omittableString";
+import { prependOmittableString, readFileOmitted, OmittableString } from "../../omittableString";
+import { NonRegularFileError } from "../../safeFs";
 
 import { CustomChecker } from ".";
 
@@ -18,6 +19,8 @@ export const checker: CustomChecker = {
     answerFile,
     code,
     workingDirectory,
+    ioDirectory,
+    disposer,
     runSandboxForCustomChecker
   ) {
     const sandboxResult = await runSandboxForCustomChecker(outputFile.inside, null, null, [
@@ -31,10 +34,18 @@ export const checker: CustomChecker = {
     }
 
     const MESSAGE_LENGTH_LIMIT = 256;
-    const message = await readFileOmitted(
-      safelyJoinPath(workingDirectory.outside, "judgemessage.txt"),
-      MESSAGE_LENGTH_LIMIT
-    );
+    let message: OmittableString;
+    try {
+      message = await readFileOmitted(
+        safelyJoinPath(workingDirectory.outside, "judgemessage.txt"),
+        MESSAGE_LENGTH_LIMIT
+      );
+    } catch (e) {
+      if (e instanceof NonRegularFileError) {
+        return "DOMjudge checker produced a non-regular judgemessage.txt";
+      }
+      throw e;
+    }
 
     if (!(sandboxResult.code in DomjudgeCheckerReturnCode)) {
       return prependOmittableString(

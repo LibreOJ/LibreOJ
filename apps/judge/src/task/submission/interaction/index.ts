@@ -1,6 +1,5 @@
 import fs from "fs";
 
-import { v4 as uuid } from "uuid";
 import { SandboxStatus } from "simple-sandbox";
 
 import { JudgeInfoInteraction, TestcaseConfig } from "./judgeInfo";
@@ -10,6 +9,7 @@ import { compile, CompileResultSuccess } from "../../../compile";
 import {
   startSandbox,
   SANDBOX_INSIDE_PATH_BINARY,
+  SANDBOX_INSIDE_PATH_DATA,
   SANDBOX_INSIDE_PATH_WORKING,
   CpuAffinityStrategy
 } from "../../../sandbox";
@@ -28,6 +28,7 @@ import { ConfigurationError } from "../../../error";
 import { createPipe, createSharedMemory, Disposer } from "../../../posixUtils";
 import { parseTestlibMessage } from "../../../checkers";
 import * as fsNative from "../../../fsNative";
+import { createHostIoWriteFd, ensureHostIoDirectory, writeHostFileExclusive } from "../../../safeFs";
 
 import { runCommonTask, getExtraSourceFiles } from "../common";
 
@@ -120,22 +121,38 @@ async function runTestcase(
     outside: interactorCompileResult.binaryDirectory,
     inside: SANDBOX_INSIDE_PATH_BINARY
   };
-  const workingDirectory = {
-    outside: safelyJoinPath(taskWorkingDirectory, "working"),
+  const ioDirectory = safelyJoinPath(taskWorkingDirectory, "io");
+  const userWorkingDirectory: MappedPath = {
+    outside: safelyJoinPath(taskWorkingDirectory, "user-working"),
     inside: SANDBOX_INSIDE_PATH_WORKING
   };
+  const userTempDirectoryOutside = safelyJoinPath(taskWorkingDirectory, "user-temp");
+  const interactorDataDirectory: MappedPath = {
+    outside: safelyJoinPath(taskWorkingDirectory, "interactor-data"),
+    inside: SANDBOX_INSIDE_PATH_DATA
+  };
+  const interactorWorkingDirectory: MappedPath = {
+    outside: safelyJoinPath(taskWorkingDirectory, "interactor-working"),
+    inside: SANDBOX_INSIDE_PATH_WORKING
+  };
+  const interactorTempDirectoryOutside = safelyJoinPath(taskWorkingDirectory, "interactor-temp");
 
-  const tempDirectoryOutside = safelyJoinPath(taskWorkingDirectory, "temp");
+  await Promise.all([
+    ensureHostIoDirectory(ioDirectory),
+    fsNative.ensureDir(userWorkingDirectory.outside),
+    fsNative.ensureDir(userTempDirectoryOutside),
+    fsNative.ensureDir(interactorDataDirectory.outside),
+    fsNative.ensureDir(interactorWorkingDirectory.outside),
+    fsNative.ensureDir(interactorTempDirectoryOutside)
+  ]);
 
-  await Promise.all([fsNative.ensureDir(workingDirectory.outside), fsNative.ensureDir(tempDirectoryOutside)]);
-
-  const inputFile = safelyJoinPath(workingDirectory, uuid());
-  if (isSample) await fs.promises.writeFile(inputFile.outside, sample.inputData);
+  const inputFile = safelyJoinPath(interactorDataDirectory, "input");
+  if (isSample) await writeHostFileExclusive(inputFile.outside, sample.inputData, 0o644);
   else await fsNative.copy(getFile(task.extraInfo.testData[testcase.inputFile]), inputFile.outside);
 
-  const userStderrFile = safelyJoinPath(workingDirectory, uuid());
+  const userStderrPath = safelyJoinPath(ioDirectory, "user-stderr");
   const userLanguageConfig = getLanguage(task.extraInfo.submissionContent.language);
-  const interactorStderrFile = safelyJoinPath(workingDirectory, uuid());
+  const interactorStderrPath = safelyJoinPath(ioDirectory, "interactor-stderr");
   const interactorLanguageConfig = getLanguage(judgeInfo.interactor.language);
 
   const pipeUserToInteractor = createPipe(disposer);
@@ -150,81 +167,99 @@ async function runTestcase(
     INTERACTOR_SHARED_MEMORY_FD: String(sharedMemory ? sharedMemory.fd : -1)
   };
 
-  const userRunConfig = userLanguageConfig.run({
-    binaryDirectoryInside: userBinaryDirectory.inside,
-    workingDirectoryInside: workingDirectory.inside,
-    compileAndRunOptions: task.extraInfo.submissionContent.compileAndRunOptions,
-    time: timeLimit,
-    memory: memoryLimit,
-    stdinFile: pipeInteractorToUser.read,
-    stdoutFile: pipeUserToInteractor.write,
-    stderrFile: userStderrFile.inside,
-    parameters: [],
-    compileResultExtraInfo: compileResult.extraInfo
-  });
-  const userSandbox = await startSandbox(task.taskId, {
-    ...userRunConfig,
-    time: timeLimit,
-    memory: memoryLimit * 1024 * 1024,
-    workingDirectory: workingDirectory.inside,
-    tempDirectoryOutside,
-    extraMounts: [
-      {
-        mappedPath: userBinaryDirectory,
-        readOnly: true
-      },
-      {
-        mappedPath: workingDirectory,
-        readOnly: false
-      }
-    ],
-    preservedFileDescriptors: [pipeInteractorToUser.read, pipeUserToInteractor.write, sharedMemory],
-    environments: merge(userRunConfig.environments, environments),
-    cpuAffinity: CpuAffinityStrategy.UserProgram
-  });
+  const stderrDisposer = new Disposer();
+  let userSandbox;
+  let interactorSandbox;
+  try {
+    const userStderrFd = await createHostIoWriteFd(userStderrPath, stderrDisposer);
+    const interactorStderrFd = await createHostIoWriteFd(interactorStderrPath, stderrDisposer);
 
-  // By default use the testcase's time limit.
-  const interactorTimeLimit = Math.max(timeLimit, judgeInfo.interactor.timeLimit || timeLimit);
-  const interactorMemoryLimit = judgeInfo.interactor.memoryLimit || judgeInfo.memoryLimit;
-  const interactorRunConfig = interactorLanguageConfig.run({
-    binaryDirectoryInside: interactorBinaryDirectory.inside,
-    workingDirectoryInside: workingDirectory.inside,
-    compileAndRunOptions: task.extraInfo.submissionContent.compileAndRunOptions,
-    time: interactorTimeLimit,
-    memory: interactorMemoryLimit,
-    stdinFile: pipeUserToInteractor.read,
-    stdoutFile: pipeInteractorToUser.write,
-    stderrFile: interactorStderrFile.inside,
-    parameters: [inputFile.inside, "/dev/null"],
-    compileResultExtraInfo: interactorCompileResult.extraInfo
-  });
-  const interactorSandbox = await startSandbox(task.taskId, {
-    ...interactorRunConfig,
-    time: interactorTimeLimit,
-    memory: interactorMemoryLimit * 1024 * 1024,
-    workingDirectory: workingDirectory.inside,
-    tempDirectoryOutside,
-    extraMounts: [
-      {
-        mappedPath: interactorBinaryDirectory,
-        readOnly: true
-      },
-      {
-        mappedPath: workingDirectory,
-        readOnly: false
-      }
-    ],
-    preservedFileDescriptors: [pipeUserToInteractor.read, pipeInteractorToUser.write, sharedMemory],
-    environments: merge(interactorRunConfig.environments, environments),
-    cpuAffinity: CpuAffinityStrategy.Interactor
-  });
+    const userRunConfig = userLanguageConfig.run({
+      binaryDirectoryInside: userBinaryDirectory.inside,
+      workingDirectoryInside: userWorkingDirectory.inside,
+      compileAndRunOptions: task.extraInfo.submissionContent.compileAndRunOptions,
+      time: timeLimit,
+      memory: memoryLimit,
+      stdinFile: pipeInteractorToUser.read,
+      stdoutFile: pipeUserToInteractor.write,
+      stderrFile: userStderrFd,
+      parameters: [],
+      compileResultExtraInfo: compileResult.extraInfo
+    });
+    userSandbox = await startSandbox(task.taskId, {
+      ...userRunConfig,
+      time: timeLimit,
+      memory: memoryLimit * 1024 * 1024,
+      workingDirectory: userWorkingDirectory.inside,
+      tempDirectoryOutside: userTempDirectoryOutside,
+      extraMounts: [
+        {
+          mappedPath: userBinaryDirectory,
+          readOnly: true
+        },
+        {
+          mappedPath: userWorkingDirectory,
+          readOnly: false
+        }
+      ],
+      preservedFileDescriptors: sharedMemory ? [sharedMemory] : [],
+      environments: merge(userRunConfig.environments, environments),
+      cpuAffinity: CpuAffinityStrategy.UserProgram
+    });
+
+    // By default use the testcase's time limit.
+    const interactorTimeLimit = Math.max(timeLimit, judgeInfo.interactor.timeLimit || timeLimit);
+    const interactorMemoryLimit = judgeInfo.interactor.memoryLimit || judgeInfo.memoryLimit;
+    const interactorRunConfig = interactorLanguageConfig.run({
+      binaryDirectoryInside: interactorBinaryDirectory.inside,
+      workingDirectoryInside: interactorWorkingDirectory.inside,
+      compileAndRunOptions: judgeInfo.interactor.compileAndRunOptions,
+      time: interactorTimeLimit,
+      memory: interactorMemoryLimit,
+      stdinFile: pipeUserToInteractor.read,
+      stdoutFile: pipeInteractorToUser.write,
+      stderrFile: interactorStderrFd,
+      parameters: [inputFile.inside, "/dev/null"],
+      compileResultExtraInfo: interactorCompileResult.extraInfo
+    });
+    interactorSandbox = await startSandbox(task.taskId, {
+      ...interactorRunConfig,
+      time: interactorTimeLimit,
+      memory: interactorMemoryLimit * 1024 * 1024,
+      workingDirectory: interactorWorkingDirectory.inside,
+      tempDirectoryOutside: interactorTempDirectoryOutside,
+      extraMounts: [
+        {
+          mappedPath: interactorBinaryDirectory,
+          readOnly: true
+        },
+        {
+          mappedPath: interactorDataDirectory,
+          readOnly: true
+        },
+        {
+          mappedPath: interactorWorkingDirectory,
+          readOnly: false
+        }
+      ],
+      preservedFileDescriptors: sharedMemory ? [sharedMemory] : [],
+      environments: merge(interactorRunConfig.environments, environments),
+      cpuAffinity: CpuAffinityStrategy.Interactor
+    });
+  } catch (e) {
+    if (userSandbox) userSandbox.stop();
+    if (interactorSandbox) interactorSandbox.stop();
+    throw e;
+  } finally {
+    stderrDisposer.dispose();
+  }
 
   const interactorSandboxResult = await interactorSandbox.waitForStop();
   userSandbox.stop();
   const userSandboxResult = await userSandbox.waitForStop();
 
   const MESSAGE_LENGTH_LIMIT = 256;
-  const interactorMessage = await readFileOmitted(interactorStderrFile.outside, MESSAGE_LENGTH_LIMIT);
+  const interactorMessage = await readFileOmitted(interactorStderrPath, MESSAGE_LENGTH_LIMIT);
 
   if (
     userSandboxResult.status === SandboxStatus.TimeLimitExceeded ||
@@ -248,7 +283,7 @@ async function runTestcase(
   result.input = isSample
     ? stringToOmited(sample.inputData, serverSideConfig.limit.dataDisplay)
     : await readFileOmitted(getFile(task.extraInfo.testData[testcase.inputFile]), serverSideConfig.limit.dataDisplay);
-  result.userError = await readFileOmitted(userStderrFile.outside, serverSideConfig.limit.stderrDisplay);
+  result.userError = await readFileOmitted(userStderrPath, serverSideConfig.limit.stderrDisplay);
   result.time = userSandboxResult.time / 1e6;
   result.memory = userSandboxResult.memory / 1024;
 

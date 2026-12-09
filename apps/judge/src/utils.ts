@@ -9,6 +9,7 @@ import streamToString from "stream-to-string";
 
 import * as fsNative from "./fsNative";
 import config from "./config";
+import { openRegularFileReadOnly } from "./safeFs";
 
 export interface MappedPath {
   outside: string;
@@ -66,19 +67,15 @@ export function ensureDirectoryEmptySync(path: string) {
 export async function readFileLimited(filePath: string, lengthLimit: number): Promise<string> {
   let file: fs.promises.FileHandle;
   try {
-    try {
-      file = await fs.promises.open(filePath, "r");
-    } catch (e) {
-      if (e.code === "ENOENT") return "";
-      throw e;
-    }
+    file = await openRegularFileReadOnly(filePath);
+    if (!file) return "";
+
     const actualSize = (await file.stat()).size;
+    if (actualSize === 0 || lengthLimit <= 0) return "";
+
     const buf = Buffer.allocUnsafe(Math.min(actualSize, lengthLimit));
     const { bytesRead } = await file.read(buf, 0, buf.length, 0);
-    const ret = buf.toString("utf8", 0, bytesRead);
-    return ret;
-  } catch (e) {
-    return "";
+    return buf.toString("utf8", 0, bytesRead);
   } finally {
     if (file) await file.close();
   }

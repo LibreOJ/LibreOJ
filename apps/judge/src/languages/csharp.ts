@@ -21,9 +21,6 @@ export const languageConfig: LanguageConfig<CompileAndRunOptionsCSharp> = {
     time: 10000,
     memory: 1024 * 1024 * 1024 * 2,
     process: 20,
-    stdout: `${binaryDirectoryInside}/message.txt`,
-    stderr: `${binaryDirectoryInside}/message.txt`,
-    messageFile: "message.txt",
     workingDirectory: binaryDirectoryInside
   }),
   run: ({ binaryDirectoryInside, stdinFile, stdoutFile, stderrFile, parameters }) => ({

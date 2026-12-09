@@ -2,7 +2,8 @@ import { v4 as uuid } from "uuid";
 import { SandboxStatus } from "simple-sandbox";
 
 import { safelyJoinPath, readFileLimited } from "../../utils";
-import { readFileOmitted } from "../../omittableString";
+import { readFileOmitted, OmittableString } from "../../omittableString";
+import { NonRegularFileError } from "../../safeFs";
 
 import { CustomChecker } from ".";
 
@@ -14,6 +15,8 @@ export const checker: CustomChecker = {
     answerFile,
     code,
     workingDirectory,
+    ioDirectory,
+    disposer,
     runSandboxForCustomChecker
   ) {
     const scoreFile = safelyJoinPath(workingDirectory, uuid());
@@ -33,14 +36,23 @@ export const checker: CustomChecker = {
     }
 
     const SCORE_LENGTH_LIMIT = 10;
-    const scoreText = await readFileLimited(scoreFile.outside, SCORE_LENGTH_LIMIT);
+    let scoreText: string;
+    let message: OmittableString;
+    try {
+      scoreText = await readFileLimited(scoreFile.outside, SCORE_LENGTH_LIMIT);
+      const MESSAGE_LENGTH_LIMIT = 256;
+      message = await readFileOmitted(messageFile.outside, MESSAGE_LENGTH_LIMIT);
+    } catch (e) {
+      if (e instanceof NonRegularFileError) {
+        return "Lemon checker produced a non-regular output file";
+      }
+      throw e;
+    }
+
     if (!scoreText) return "Lemon checker returned empty score";
 
     const score = parseInt(scoreText, 10);
     if (!(score >= 0 && score <= 100)) return `Lemon checker returned an invalid score: ${scoreText || "(empty)"}`;
-
-    const MESSAGE_LENGTH_LIMIT = 256;
-    const message = await readFileOmitted(messageFile.outside, MESSAGE_LENGTH_LIMIT);
 
     return {
       score,

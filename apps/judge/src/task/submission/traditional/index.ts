@@ -1,6 +1,5 @@
 import fs from "fs";
 
-import { v4 as uuid } from "uuid";
 import { SandboxStatus } from "simple-sandbox";
 
 import { JudgeInfoTraditional, TestcaseConfig } from "./judgeInfo";
@@ -26,8 +25,18 @@ import {
 import { getFile } from "../../../file";
 import { ConfigurationError } from "../../../error";
 import { runBuiltinChecker } from "../../../checkers/builtin";
-import { runCustomChecker, validateCustomChecker } from "../../../checkers/custom";
+import { CheckerFileSource, runCustomChecker, validateCustomChecker } from "../../../checkers/custom";
 import * as fsNative from "../../../fsNative";
+import { Disposer } from "../../../posixUtils";
+import {
+  assertValidSingleFilename,
+  createHostIoWriteFd,
+  ensureHostIoDirectory,
+  extractRegularFileFromSandbox,
+  getRegularFileSize,
+  openHostReadOnlyFd,
+  writeHostFileExclusive
+} from "../../../safeFs";
 
 import { runCommonTask, getExtraSourceFiles } from "../common";
 
@@ -116,64 +125,126 @@ async function runTestcase(
     score: 0
   };
 
+  const inputSource: CheckerFileSource = isSample
+    ? { data: sample.inputData }
+    : { filePath: getFile(task.extraInfo.testData[testcase.inputFile]) };
+  const answerSource: CheckerFileSource = isSample
+    ? { data: sample.outputData }
+    : { filePath: getFile(task.extraInfo.testData[testcase.outputFile]) };
+
   const binaryDirectory: MappedPath = {
     outside: compileResult.binaryDirectory,
     inside: SANDBOX_INSIDE_PATH_BINARY
   };
-  const workingDirectory = {
-    outside: safelyJoinPath(taskWorkingDirectory, "working"),
+  const ioDirectory = safelyJoinPath(taskWorkingDirectory, "io");
+  const userWorkingDirectory: MappedPath = {
+    outside: safelyJoinPath(taskWorkingDirectory, "user-working"),
     inside: SANDBOX_INSIDE_PATH_WORKING
   };
+  const userTempDirectoryOutside = safelyJoinPath(taskWorkingDirectory, "user-temp");
 
-  const tempDirectoryOutside = safelyJoinPath(taskWorkingDirectory, "temp");
+  await Promise.all([
+    ensureHostIoDirectory(ioDirectory),
+    fsNative.ensureDir(userWorkingDirectory.outside),
+    fsNative.ensureDir(userTempDirectoryOutside)
+  ]);
 
-  await Promise.all([fsNative.ensureDirSync(workingDirectory.outside), fsNative.ensureDir(tempDirectoryOutside)]);
+  const userStderrPath = safelyJoinPath(ioDirectory, "user-stderr");
+  let userInputFileInSandbox: MappedPath = null;
+  let userOutputFileInSandbox: MappedPath = null;
+  let initialInputFileSize = 0;
+  let ioInputPath: string = null;
+  let ioStdoutPath: string = null;
 
-  const inputFile = safelyJoinPath(workingDirectory, judgeInfo.fileIo ? judgeInfo.fileIo.inputFilename : uuid());
+  if (judgeInfo.fileIo) {
+    assertValidSingleFilename(judgeInfo.fileIo.inputFilename, "fileIo.inputFilename");
+    assertValidSingleFilename(judgeInfo.fileIo.outputFilename, "fileIo.outputFilename");
 
-  const writeInputFile = () => {
-    if (isSample) return fs.promises.writeFile(inputFile.outside, sample.inputData);
-    else return fsNative.copy(getFile(task.extraInfo.testData[testcase.inputFile]), inputFile.outside);
-  };
-  await writeInputFile();
+    userInputFileInSandbox = safelyJoinPath(userWorkingDirectory, judgeInfo.fileIo.inputFilename);
+    userOutputFileInSandbox = safelyJoinPath(userWorkingDirectory, judgeInfo.fileIo.outputFilename);
 
-  const outputFile = safelyJoinPath(workingDirectory, judgeInfo.fileIo ? judgeInfo.fileIo.outputFilename : uuid());
-  const stderrFile = safelyJoinPath(workingDirectory, uuid());
+    if ("data" in inputSource) {
+      await writeHostFileExclusive(userInputFileInSandbox.outside, inputSource.data, 0o644);
+    } else {
+      await fsNative.copy(inputSource.filePath, userInputFileInSandbox.outside);
+    }
+    initialInputFileSize = (await getRegularFileSize(userInputFileInSandbox.outside)) ?? 0;
+  } else {
+    ioInputPath = safelyJoinPath(ioDirectory, "input");
+    ioStdoutPath = safelyJoinPath(ioDirectory, "user-stdout");
+
+    if ("data" in inputSource) {
+      await writeHostFileExclusive(ioInputPath, inputSource.data, 0o444);
+    } else {
+      await fsNative.copy(inputSource.filePath, ioInputPath);
+      await fs.promises.chmod(ioInputPath, 0o444);
+    }
+  }
 
   const languageConfig = getLanguage(task.extraInfo.submissionContent.language);
-  const sandboxResult = await runSandbox(task.taskId, {
-    ...languageConfig.run({
-      binaryDirectoryInside: binaryDirectory.inside,
-      workingDirectoryInside: workingDirectory.inside,
-      compileAndRunOptions: task.extraInfo.submissionContent.compileAndRunOptions,
-      time: timeLimit,
-      memory: memoryLimit,
-      stdinFile: judgeInfo.fileIo ? null : inputFile.inside,
-      stdoutFile: judgeInfo.fileIo ? null : outputFile.inside,
-      stderrFile: stderrFile.inside,
-      parameters: [],
-      compileResultExtraInfo: compileResult.extraInfo
-    }),
-    time: timeLimit,
-    memory: memoryLimit * 1024 * 1024,
-    workingDirectory: workingDirectory.inside,
-    tempDirectoryOutside,
-    extraMounts: [
-      {
-        mappedPath: binaryDirectory,
-        readOnly: true
-      },
-      {
-        mappedPath: workingDirectory,
-        readOnly: false
-      }
-    ],
-    cpuAffinity: CpuAffinityStrategy.UserProgram
-  });
+  const userIoDisposer = new Disposer();
+  let sandboxResult;
+  try {
+    const userStderrFd = await createHostIoWriteFd(userStderrPath, userIoDisposer);
+    const userStdinFd = judgeInfo.fileIo ? null : await openHostReadOnlyFd(ioInputPath, userIoDisposer);
+    const userStdoutFd = judgeInfo.fileIo ? null : await createHostIoWriteFd(ioStdoutPath, userIoDisposer);
 
-  const workingDirectorySize = await fsNative.calcSize(workingDirectory.outside);
-  const inputFileSize = await fsNative.calcSize(inputFile.outside);
-  if (workingDirectorySize - inputFileSize > serverSideConfig.limit.outputSize) {
+    sandboxResult = await runSandbox(task.taskId, {
+      ...languageConfig.run({
+        binaryDirectoryInside: binaryDirectory.inside,
+        workingDirectoryInside: userWorkingDirectory.inside,
+        compileAndRunOptions: task.extraInfo.submissionContent.compileAndRunOptions,
+        time: timeLimit,
+        memory: memoryLimit,
+        stdinFile: userStdinFd,
+        stdoutFile: userStdoutFd,
+        stderrFile: userStderrFd,
+        parameters: [],
+        compileResultExtraInfo: compileResult.extraInfo
+      }),
+      time: timeLimit,
+      memory: memoryLimit * 1024 * 1024,
+      workingDirectory: userWorkingDirectory.inside,
+      tempDirectoryOutside: userTempDirectoryOutside,
+      extraMounts: [
+        {
+          mappedPath: binaryDirectory,
+          readOnly: true
+        },
+        {
+          mappedPath: userWorkingDirectory,
+          readOnly: false
+        }
+      ],
+      cpuAffinity: CpuAffinityStrategy.UserProgram
+    });
+  } finally {
+    userIoDisposer.dispose();
+  }
+
+  const workingDirectorySize = await fsNative.calcSize(userWorkingDirectory.outside);
+  const userStderrSize = (await getRegularFileSize(userStderrPath)) ?? 0;
+  let totalOutputSize: number;
+  if (judgeInfo.fileIo) {
+    const currentInputFileSize = (await getRegularFileSize(userInputFileInSandbox.outside)) ?? 0;
+    const deductedInputSize = Math.min(currentInputFileSize, initialInputFileSize);
+    totalOutputSize = workingDirectorySize - deductedInputSize + userStderrSize;
+  } else {
+    const userStdoutSize = (await getRegularFileSize(ioStdoutPath)) ?? 0;
+    totalOutputSize = workingDirectorySize + userStdoutSize + userStderrSize;
+  }
+
+  let verifiedUserOutputPath: string = null;
+  if (judgeInfo.fileIo) {
+    const extractedOutputPath = safelyJoinPath(ioDirectory, "user-output");
+    if (await extractRegularFileFromSandbox(userOutputFileInSandbox.outside, extractedOutputPath)) {
+      verifiedUserOutputPath = extractedOutputPath;
+    }
+  } else {
+    verifiedUserOutputPath = ioStdoutPath;
+  }
+
+  if (totalOutputSize > serverSideConfig.limit.outputSize) {
     result.status = TestcaseStatusTraditional.OutputLimitExceeded;
   } else if (sandboxResult.status === SandboxStatus.TimeLimitExceeded) {
     result.status = TestcaseStatusTraditional.TimeLimitExceeded;
@@ -184,7 +255,7 @@ async function runTestcase(
     result.systemMessage = `Exit code: ${sandboxResult.code}`;
   } else if (sandboxResult.status !== SandboxStatus.OK) {
     throw new Error(`Corrupt sandbox result: ${JSON.stringify(sandboxResult)}`);
-  } else if (!(await fsNative.exists(outputFile.outside))) {
+  } else if (!verifiedUserOutputPath) {
     result.status = TestcaseStatusTraditional.FileError;
   }
 
@@ -194,37 +265,39 @@ async function runTestcase(
   result.output = isSample
     ? stringToOmited(sample.outputData, serverSideConfig.limit.dataDisplay)
     : await readFileOmitted(getFile(task.extraInfo.testData[testcase.outputFile]), serverSideConfig.limit.dataDisplay);
-  result.userOutput = await readFileOmitted(outputFile.outside, serverSideConfig.limit.dataDisplay);
-  result.userError = await readFileOmitted(stderrFile.outside, serverSideConfig.limit.stderrDisplay);
+  result.userOutput = verifiedUserOutputPath
+    ? await readFileOmitted(verifiedUserOutputPath, serverSideConfig.limit.dataDisplay)
+    : "";
+  result.userError = await readFileOmitted(userStderrPath, serverSideConfig.limit.stderrDisplay);
   result.time = sandboxResult.time / 1e6;
   result.memory = sandboxResult.memory / 1024;
 
-  // Finished running user's program, now run checker
+  // Finished running user's program, now run checker in its own isolated directories
   if (!result.status) {
-    // The input file may be modified by user's program
-    await writeInputFile();
-
-    const answerFile = safelyJoinPath(workingDirectory, uuid());
-
-    if (isSample) await fs.promises.writeFile(answerFile.outside, sample.outputData);
-    else await fsNative.copy(getFile(task.extraInfo.testData[testcase.outputFile]), answerFile.outside);
-
-    const checkerResult =
-      judgeInfo.checker.type === "custom"
-        ? await runCustomChecker(
-            task.taskId,
-            judgeInfo.checker,
-            judgeInfo.checker.timeLimit || judgeInfo.timeLimit,
-            judgeInfo.checker.memoryLimit || judgeInfo.memoryLimit,
-            customCheckerCompileResult,
-            inputFile,
-            outputFile,
-            answerFile,
-            task.extraInfo.submissionContent.code,
-            workingDirectory,
-            tempDirectoryOutside
-          )
-        : await runBuiltinChecker(outputFile.outside, answerFile.outside, judgeInfo.checker);
+    let checkerResult;
+    if (judgeInfo.checker.type === "custom") {
+      checkerResult = await runCustomChecker(
+        task.taskId,
+        judgeInfo.checker,
+        judgeInfo.checker.timeLimit || judgeInfo.timeLimit,
+        judgeInfo.checker.memoryLimit || judgeInfo.memoryLimit,
+        customCheckerCompileResult,
+        inputSource,
+        verifiedUserOutputPath,
+        answerSource,
+        task.extraInfo.submissionContent.code,
+        taskWorkingDirectory
+      );
+    } else {
+      let answerFilePath: string;
+      if ("data" in answerSource) {
+        answerFilePath = safelyJoinPath(ioDirectory, "answer");
+        await writeHostFileExclusive(answerFilePath, answerSource.data, 0o600);
+      } else {
+        answerFilePath = answerSource.filePath;
+      }
+      checkerResult = await runBuiltinChecker(verifiedUserOutputPath, answerFilePath, judgeInfo.checker);
+    }
 
     // Return string means checker error
     if (isOmittableString(checkerResult)) {
