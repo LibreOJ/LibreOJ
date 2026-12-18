@@ -83,9 +83,11 @@ let SubmissionStatisticsPage: React.FC<SubmissionStatisticsPageProps> = props =>
     appState.enterNewPage(`${_(".title")} ${idString}`, "problem_set");
   }, [appState.locale, props.id, props.idType]);
 
-  const scores: [number, number][] = Object.entries(props.response.scores)
+  const fullScore = props.response.fullScore || 100;
+  const scores: [number, number][] = Object.entries(props.response.scores || {})
     .filter(([score, count]) => count)
-    .map(([score, count]) => [Number(score), Number(count)]);
+    .map(([score, count]) => [Number(score), Number(count)] as [number, number])
+    .sort(([a], [b]) => a - b);
   const scorePrefixSum = scores.map(x => Array.from(x));
   const scoreSuffixSum = scores.map(x => Array.from(x));
   for (let i = 1; i < scores.length; i++) scorePrefixSum[i][1] += scorePrefixSum[i - 1][1];
@@ -228,7 +230,7 @@ let SubmissionStatisticsPage: React.FC<SubmissionStatisticsPageProps> = props =>
                 datasets: [
                   {
                     data: scores.map(([score, count]) => count),
-                    backgroundColor: scores.map(([score, count]) => getScoreColor(score))
+                    backgroundColor: scores.map(([score, count]) => getScoreColor(score, fullScore))
                   }
                 ]
               }}
@@ -296,7 +298,7 @@ let SubmissionStatisticsPage: React.FC<SubmissionStatisticsPageProps> = props =>
                 datasets: [
                   {
                     data: scorePrefixSum.map(([score, count]) => count),
-                    pointBackgroundColor: scorePrefixSum.map(([score, count]) => getScoreColor(score)),
+                    pointBackgroundColor: scorePrefixSum.map(([score, count]) => getScoreColor(score, fullScore)),
                     backgroundColor: "rgba(11, 98, 164, 0.08)",
                     borderColor: "#0b62a4",
                     pointBorderColor: "#fff",
@@ -370,7 +372,7 @@ let SubmissionStatisticsPage: React.FC<SubmissionStatisticsPageProps> = props =>
                 datasets: [
                   {
                     data: scoreSuffixSum.map(([score, count]) => count),
-                    pointBackgroundColor: scoreSuffixSum.map(([score, count]) => getScoreColor(score)),
+                    pointBackgroundColor: scoreSuffixSum.map(([score, count]) => getScoreColor(score, fullScore)),
                     backgroundColor: "rgba(11, 98, 164, 0.08)",
                     borderColor: "#0b62a4",
                     pointBorderColor: "#fff",

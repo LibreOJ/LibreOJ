@@ -27,8 +27,17 @@ const FormattableCodeBox = React.forwardRef<HTMLPreElement, FormattableCodeBoxPr
 
   const unformattedCode = props.code;
   const refFormattedCode = useRef<string>(null);
+  const refFormattedSource = useRef<{ code: string; language: CodeLanguage }>(null);
 
   const [formatted, setFormatted] = useState(defaultFormatted && languageFormattable);
+
+  if (
+    refFormattedSource.current &&
+    (refFormattedSource.current.code !== unformattedCode || refFormattedSource.current.language !== props.language)
+  ) {
+    refFormattedCode.current = null;
+    refFormattedSource.current = null;
+  }
 
   // Lazy
   if (formatted && !refFormattedCode.current) {
@@ -36,7 +45,10 @@ const FormattableCodeBox = React.forwardRef<HTMLPreElement, FormattableCodeBoxPr
     if (!success) {
       toast.error(_(`.failed_to_format`, { error: result }));
       setFormatted(false);
-    } else refFormattedCode.current = result;
+    } else {
+      refFormattedCode.current = result;
+      refFormattedSource.current = { code: unformattedCode, language: props.language };
+    }
   }
 
   return (

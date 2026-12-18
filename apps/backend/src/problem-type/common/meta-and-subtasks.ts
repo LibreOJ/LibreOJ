@@ -7,9 +7,14 @@ import { restrictProperties } from "./restrict-properties";
 import { ProblemFileEntity } from "../../problem/problem-file.entity";
 import { isValidFilename } from "../../common/validators";
 
+const DEFAULT_FULL_SCORE = 100;
+const MAX_FULL_SCORE = 100000;
+const POINTS_EPSILON = 1e-6;
+
 interface JudgeInfoWithMetaAndSubtasks {
   timeLimit?: number;
   memoryLimit?: number;
+  fullScore?: number;
 
   fileIo?: {
     inputFilename: string;
@@ -36,6 +41,34 @@ interface JudgeInfoWithMetaAndSubtasks {
       points?: number;
     }[];
   }[];
+}
+
+// Official LibreOJ stored percentages inside Sum subtasks. Earlier builds of
+// this fork also omitted fullScore for 100-point problems, so an unmarked
+// configuration that is valid in both formats needs an explicit preference.
+export function normalizeStoredPoints(info: JudgeInfoWithMetaAndSubtasks, preferPercentages: boolean): void {
+  if (!info || info.fullScore != null || !Array.isArray(info.subtasks)) return;
+
+  const { subtasks } = info;
+  const remaining = DEFAULT_FULL_SCORE - subtasks.reduce((sum, subtask) => sum + (subtask.points ?? 0), 0);
+  const unspecified = subtasks.filter(subtask => subtask.points == null).length;
+  const defaultPoints = unspecified ? remaining / unspecified : 0;
+  const sums = subtasks.filter(subtask => subtask.scoringType === "Sum");
+  const legacy =
+    preferPercentages ||
+    sums.some(subtask => {
+      const total = subtask.testcases.reduce((sum, testcase) => sum + (testcase.points ?? 0), 0);
+      return total > (subtask.points ?? defaultPoints) + POINTS_EPSILON;
+    });
+  if (!legacy) return;
+
+  for (const subtask of sums) {
+    const limit = subtask.points ?? defaultPoints;
+    for (const testcase of subtask.testcases) {
+      if (testcase.points != null) testcase.points = (testcase.points * limit) / DEFAULT_FULL_SCORE;
+    }
+  }
+  info.fullScore = DEFAULT_FULL_SCORE;
 }
 
 interface ValidateMetaAndSubtasksOptions {
@@ -81,6 +114,12 @@ export function validateMetaAndSubtasks(
       throw [`MEMORY_LIMIT_TOO_LARGE_${scope}`, subtaskId + 1, testcaseId + 1, memoryLimit];
   };
 
+  if (judgeInfo.fullScore != null) {
+    if (!Number.isSafeInteger(judgeInfo.fullScore) || judgeInfo.fullScore <= 0 || judgeInfo.fullScore > MAX_FULL_SCORE)
+      throw ["INVALID_FULL_SCORE", judgeInfo.fullScore];
+  }
+  const fullScore = judgeInfo.fullScore ?? DEFAULT_FULL_SCORE;
+
   if (options.enableTimeMemoryLimit) {
     validateTimeLimit(judgeInfo.timeLimit, "TASK");
     validateMemoryLimit(judgeInfo.memoryLimit, "TASK");
@@ -94,12 +133,34 @@ export function validateMetaAndSubtasks(
   }
   if (judgeInfo.subtasks && !judgeInfo.subtasks.length) throw ["NO_TESTCASES"];
 
+  const subtasks = judgeInfo.subtasks || [];
+  let sumSpecifiedSubtasks = 0;
+  let countUnspecifiedSubtasks = 0;
+  subtasks.forEach((subtask, i) => {
+    const { points } = subtask;
+    if (points != null) {
+      if (typeof points !== "number" || !Number.isFinite(points) || points < 0 || points > fullScore + POINTS_EPSILON)
+        throw ["INVALID_POINTS_SUBTASK", i + 1, points];
+      sumSpecifiedSubtasks += points;
+    } else {
+      countUnspecifiedSubtasks += 1;
+    }
+  });
+  if (sumSpecifiedSubtasks > fullScore + POINTS_EPSILON) {
+    throw ["POINTS_SUM_UP_TO_LARGER_THAN_FULL_SCORE_SUBTASKS", sumSpecifiedSubtasks, fullScore];
+  }
+  if (subtasks.length > 0 && countUnspecifiedSubtasks === 0 && sumSpecifiedSubtasks < fullScore - POINTS_EPSILON) {
+    throw ["POINTS_SUM_LESS_THAN_FULL_SCORE_SUBTASKS", sumSpecifiedSubtasks, fullScore];
+  }
+  const defaultSubtaskPoints =
+    countUnspecifiedSubtasks > 0 ? (fullScore - sumSpecifiedSubtasks) / countUnspecifiedSubtasks : 0;
+
   // Used to check duplicated user output filenames
   const userOutputFilenames: [filename: string, subtaskIndex: number, testcaseIndex: number][] = [];
 
   // [A, B] means B depends on A
   const edges: [number, number][] = [];
-  (judgeInfo.subtasks || []).forEach((subtask, i) => {
+  subtasks.forEach((subtask, i) => {
     const { timeLimit, memoryLimit, scoringType, points, dependencies, testcases } = subtask;
 
     if (options.enableTimeMemoryLimit) {
@@ -114,12 +175,9 @@ export function validateMetaAndSubtasks(
       throw ["INVALID_SCORING_TYPE", i + 1, scoringType];
     }
 
-    if (points != null && (typeof points !== "number" || points < 0 || points > 100))
-      throw ["INVALID_POINTS_SUBTASK", i + 1, points];
-
     if (Array.isArray(dependencies)) {
       dependencies.forEach(dependency => {
-        if (!Number.isSafeInteger(dependency) || dependency < 0 || dependency >= judgeInfo.subtasks.length)
+        if (!Number.isSafeInteger(dependency) || dependency < 0 || dependency >= subtasks.length)
           throw ["INVALID_DEPENDENCY", i + 1, dependency];
         edges.push([dependency, i]);
       });
@@ -128,6 +186,8 @@ export function validateMetaAndSubtasks(
     if (!Array.isArray(testcases) || testcases.length === 0) throw ["SUBTASK_HAS_NO_TESTCASES", i + 1];
 
     restrictProperties(subtask, ["timeLimit", "memoryLimit", "scoringType", "points", "dependencies", "testcases"]);
+
+    const subtaskFullScore = points != null ? points : defaultSubtaskPoints;
 
     testcases.forEach((testcase, j) => {
       // eslint-disable-next-line @typescript-eslint/no-shadow
@@ -185,8 +245,18 @@ export function validateMetaAndSubtasks(
         delete testcase.memoryLimit;
       }
 
-      if (points != null && (typeof points !== "number" || points < 0 || points > 100))
-        throw ["INVALID_POINTS_TESTCASE", i + 1, j + 1, points];
+      if (scoringType === "Sum") {
+        if (
+          points != null &&
+          (typeof points !== "number" ||
+            !Number.isFinite(points) ||
+            points < 0 ||
+            points > subtaskFullScore + POINTS_EPSILON)
+        )
+          throw ["INVALID_POINTS_TESTCASE", i + 1, j + 1, points];
+      } else {
+        delete testcase.points;
+      }
 
       restrictProperties(testcase, [
         "inputFile",
@@ -198,16 +268,18 @@ export function validateMetaAndSubtasks(
       ]);
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-shadow
-    const sum = testcases.reduce((s, { points }) => (points ? s + points : s), 0);
-    if (sum > 100) {
-      throw ["POINTS_SUM_UP_TO_LARGER_THAN_100_TESTCASES", i + 1, sum];
+    if (scoringType === "Sum") {
+      const sum = testcases.reduce((s, testcase) => s + (testcase.points ?? 0), 0);
+      const countUnspecified = testcases.filter(testcase => testcase.points == null).length;
+      const roundedSubtaskFullScore = Math.round(subtaskFullScore * 100) / 100;
+      if (sum > subtaskFullScore + POINTS_EPSILON) {
+        throw ["POINTS_SUM_UP_TO_LARGER_THAN_SUBTASK_TESTCASES", i + 1, sum, roundedSubtaskFullScore];
+      }
+      if (countUnspecified === 0 && sum < subtaskFullScore - POINTS_EPSILON) {
+        throw ["POINTS_SUM_LESS_THAN_SUBTASK_TESTCASES", i + 1, sum, roundedSubtaskFullScore];
+      }
     }
   });
-  const sum = (judgeInfo.subtasks || []).reduce((s, { points }) => (points ? s + points : s), 0);
-  if (sum > 100) {
-    throw ["POINTS_SUM_UP_TO_LARGER_THAN_100_SUBTASKS", sum];
-  }
 
   try {
     toposort.array(

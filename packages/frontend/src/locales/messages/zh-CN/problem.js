@@ -14,7 +14,8 @@ return {
   type: {
     Traditional: "传统",
     Interaction: "交互",
-    SubmitAnswer: "提交答案"
+    SubmitAnswer: "提交答案",
+    Communication: "通信"
   },
   statistic: {
     submissions: "提交",

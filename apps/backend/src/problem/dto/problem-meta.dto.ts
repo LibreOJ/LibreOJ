@@ -15,6 +15,9 @@ export class ProblemMetaDto {
   type: ProblemType;
 
   @ApiProperty()
+  fullScore: number;
+
+  @ApiProperty()
   isPublic: boolean;
 
   @ApiProperty()

@@ -29,12 +29,16 @@ return {
       NO_TESTCASES: "No testcases.",
       SUBTASK_HAS_NO_TESTCASES: "Subtask {1} has no testcases.",
       INVALID_SCORING_TYPE: "Unknown error.",
-      INVALID_POINTS_SUBTASK: "Subtask {1}'s percentage points {2} is invalid.",
-      INVALID_POINTS_TESTCASE: "Subtask {1}'s testcase {2}'s percentage points {2} is invalid.",
-      POINTS_SUM_UP_TO_LARGER_THAN_100_SUBTASKS:
-        "The sum of all subtasks' points is {1}, exceeding the full points 100.",
-      POINTS_SUM_UP_TO_LARGER_THAN_100_TESTCASES:
-        "The sum of subtask {1}'s all testcases' points is {2}, exceeding the full points 100.",
+      INVALID_FULL_SCORE: "The full score {1} is invalid.",
+      INVALID_POINTS_SUBTASK: "Subtask {1}'s points {2} is invalid.",
+      INVALID_POINTS_TESTCASE: "Subtask {1}'s testcase {2}'s points {3} is invalid.",
+      POINTS_SUM_UP_TO_LARGER_THAN_FULL_SCORE_SUBTASKS:
+        "The sum of all subtasks' points is {1}, exceeding the full score {2}.",
+      POINTS_SUM_LESS_THAN_FULL_SCORE_SUBTASKS: "The sum of all subtasks' points is {1}, less than the full score {2}.",
+      POINTS_SUM_UP_TO_LARGER_THAN_SUBTASK_TESTCASES:
+        "The sum of subtask {1}'s testcases' points is {2}, exceeding the subtask full score {3}.",
+      POINTS_SUM_LESS_THAN_SUBTASK_TESTCASES:
+        "The sum of subtask {1}'s testcases' points is {2}, less than the subtask full score {3}.",
       INVALID_DEPENDENCY: "Subtask {1}'s dependency subtask ID {2} is invalid",
       NO_SUCH_INPUT_FILE: "Input file {3} referenced by subtask {1}'s testcase {2} doesn't exist.",
       NO_SUCH_OUTPUT_FILE: "Output file {3} referenced by subtask {1}'s testcase {2} doesn't exist.",
@@ -64,7 +68,27 @@ return {
       INVALID_EXTRA_SOURCE_FILES_DST: "Extra source files {3}'s destination filename is invalid.",
       NO_SUCH_EXTRA_SOURCE_FILES_SRC: "Extra source files {3} doesn't exist.",
       CYCLICAL_SUBTASK_DEPENDENCY: "Cyclical subtask dependency.",
-      TOO_MANY_TESTCASES: "Too many testcases, please contact the admin."
+      TOO_MANY_TESTCASES: "Too many testcases, please contact the admin.",
+      INVALID_COMMUNICATION_TARGETS: "At least one communication target is required.",
+      TOO_MANY_COMMUNICATION_TARGETS: "Too many communication targets ({1}, max {2}).",
+      INVALID_COMMUNICATION_TARGET: "Communication target {1} is invalid.",
+      INVALID_COMMUNICATION_TARGET_ID: "Communication target {1}'s ID {2} is invalid.",
+      DUPLICATE_COMMUNICATION_TARGET_ID: "Duplicate communication target ID {1}.",
+      INVALID_COMMUNICATION_TARGET_NAME: "Communication target {1}'s name is invalid.",
+      INVALID_COMMUNICATION_CONFIG: "Invalid communication configuration.",
+      INVALID_COMMUNICATION_MODE: "Invalid communication mode {1}.",
+      INVALID_COMMUNICATION_TIME_ACCOUNTING: "Invalid time accounting mode {1}.",
+      INVALID_COMMUNICATION_PROCESSES: "At least one process is required.",
+      TOO_MANY_COMMUNICATION_PROCESSES: "Too many processes ({1}, max {2}).",
+      INVALID_COMMUNICATION_PROCESS_TARGET: "Process {1} references unknown target {2}.",
+      INVALID_MANAGER: "Manager is not configured.",
+      INVALID_MANAGER_COMPILE_AND_RUN_OPTIONS: "Invalid manager compile options.",
+      INVALID_MANAGER_LANGUAGE: "Invalid manager language.",
+      NO_SUCH_MANAGER_FILE: "The manager file {1} doesn't exist.",
+      INVALID_TIME_LIMIT_MANAGER: "Invalid time limit for manager.",
+      INVALID_MEMORY_LIMIT_MANAGER: "Invalid memory limit for manager.",
+      TIME_LIMIT_TOO_LARGE_MANAGER: "The time limit for manager {1} ms is too large, please contact the admin.",
+      MEMORY_LIMIT_TOO_LARGE_MANAGER: "The memory limit for manager {1} MiB is too large, please contact the admin."
     }
   },
   edit_raw: {
@@ -82,6 +106,7 @@ return {
   meta: {
     time_limit: "Time limit",
     memory_limit: "Memory limit",
+    full_score: "Full score",
     input_file: "Input file",
     output_file: "Output file",
     use_standard_io: "Use standard IO",
@@ -131,12 +156,32 @@ return {
     filename: "File",
     filename_no_file: "No file"
   },
+  communication: {
+    targets: "Targets (Submission Files)",
+    add_target: "Add Target",
+    target_id: "Target ID",
+    target_name: "Display Name",
+    mode: "Execution Mode",
+    modes: {
+      sequential: "Sequential (Multi-pass)",
+      parallel: "Parallel (Multi-process)"
+    },
+    time_accounting: "Time Accounting",
+    time_accountings: {
+      sum: "Sum of CPU time",
+      max: "Max per process"
+    },
+    processes: "Processes",
+    add_process: "Add Process",
+    manager: "Manager"
+  },
   subtasks: {
     auto_testcases:
       "Detect testcases from testdata files (Match <code>.in</code> and <code>.out</code> files automatically)",
     auto_testcases_no_output: "Detect testcases from testdata files (Match <code>.in</code> files automatically)",
     cannot_detect_testcases_from_testdata: "Cannot detect testcases from testdata",
     subtask: "Subtask",
+    points: "Points",
     single_subtask: "Single Subtask",
     subtask_testcases_count: "{count} Cases",
     subtask_type: {

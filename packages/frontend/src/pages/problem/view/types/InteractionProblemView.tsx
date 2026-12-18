@@ -49,6 +49,7 @@ let InteractionProblemSubmitView: React.FC<InteractionProblemSubmitViewProps> = 
     <>
       <SubmitViewFrame
         {...props}
+        fullScore={props.judgeInfo.fullScore}
         showSkipSamples={props.judgeInfo.runSamples}
         mainContent={
           <SubmitViewFrame.EditorWrapper>

@@ -94,7 +94,7 @@ export const SubmissionItem: React.FC<SubmissionItemProps> = props => {
       )}
       <Table.Cell className={style.columnScore}>
         <Link href={props.page !== "submission" ? submissionLink : null}>
-          <ScoreText score={submission.score || 0} />
+          <ScoreText score={submission.score || 0} fullScore={submission.problem.fullScore} />
         </Link>
       </Table.Cell>
       <Table.Cell className={style.columnProblemAndSubmitter} textAlign="left">
@@ -221,7 +221,7 @@ export const SubmissionItemMobile: React.FC<SubmissionItemMobileProps> = props =
             <div>
               <Link href={submissionLink}>
                 <StatusText status={submission.status} statusText={props.statusText} />
-                <ScoreText score={submission.score || 0} />
+                <ScoreText score={submission.score || 0} fullScore={submission.problem.fullScore} />
               </Link>
             </div>
             <div>
@@ -295,7 +295,7 @@ export const SubmissionItemExtraRows: React.FC<SubmissionItemExtraRowsProps> = p
   const columnScore = (
     <div className={style.extraRowsColumnScore}>
       <Icon name="clipboard check" />
-      <ScoreText score={submission.score || 0} />
+      <ScoreText score={submission.score || 0} fullScore={submission.problem.fullScore} />
     </div>
   );
 

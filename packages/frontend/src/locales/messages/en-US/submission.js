@@ -41,6 +41,11 @@ return {
     user_error: "Your standard error output",
     checker_message: "Checker message",
     interactor_message: "Interactor message",
+    manager_message: "Manager message",
+    process_target: "Target",
+    process_status: "Status",
+    process_time: "Time",
+    process_memory: "Memory",
     system_message: "System message"
   }
 };

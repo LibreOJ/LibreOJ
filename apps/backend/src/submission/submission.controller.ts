@@ -465,6 +465,7 @@ export class SubmissionController {
     return {
       submissions: submissionMetas,
       scores,
+      fullScore: problem.fullScore ?? 100,
       count
     };
   }

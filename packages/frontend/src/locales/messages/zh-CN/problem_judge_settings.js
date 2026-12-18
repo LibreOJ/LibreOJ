@@ -27,10 +27,13 @@ return {
       NO_TESTCASES: "无测试点。",
       SUBTASK_HAS_NO_TESTCASES: "子任务 {1} 无测试点。",
       INVALID_SCORING_TYPE: "未知错误。",
-      INVALID_POINTS_SUBTASK: "子任务 {1} 的分值占比 {2} 无效。",
-      INVALID_POINTS_TESTCASE: "子任务 {1} 的测试点 {2} 的分值占比 {3} 无效。",
-      POINTS_SUM_UP_TO_LARGER_THAN_100_SUBTASKS: "所有子任务的分值占比和为 {1}，超过了满分 100。",
-      POINTS_SUM_UP_TO_LARGER_THAN_100_TESTCASES: "子任务 {1} 所有测试点的分值占比和为 {2}，超过了满分 100。",
+      INVALID_FULL_SCORE: "题目满分 {1} 无效（需为正整数）。",
+      INVALID_POINTS_SUBTASK: "子任务 {1} 的分值 {2} 无效。",
+      INVALID_POINTS_TESTCASE: "子任务 {1} 的测试点 {2} 的分值 {3} 无效。",
+      POINTS_SUM_UP_TO_LARGER_THAN_FULL_SCORE_SUBTASKS: "所有子任务的分值和为 {1}，超过了题目满分 {2}。",
+      POINTS_SUM_LESS_THAN_FULL_SCORE_SUBTASKS: "所有子任务的分值和为 {1}，小于题目满分 {2}。",
+      POINTS_SUM_UP_TO_LARGER_THAN_SUBTASK_TESTCASES: "子任务 {1} 所有测试点的分值和为 {2}，超过了该子任务满分 {3}。",
+      POINTS_SUM_LESS_THAN_SUBTASK_TESTCASES: "子任务 {1} 所有测试点的分值和为 {2}，小于该子任务满分 {3}。",
       INVALID_DEPENDENCY: "子任务 {1} 的依赖子任务编号 {2} 无效。",
       NO_SUCH_INPUT_FILE: "子任务 {1} 的测试点 {2} 所引用的输入文件 {3} 不存在。",
       NO_SUCH_OUTPUT_FILE: "子任务 {1} 的测试点 {2} 所引用的输出文件 {3} 不存在。",
@@ -62,7 +65,27 @@ return {
       INVALID_EXTRA_SOURCE_FILES_DST: "附加源文件 {3} 的目标文件名无效。",
       NO_SUCH_EXTRA_SOURCE_FILES_SRC: "附加源文件 {3} 不存在。",
       CYCLICAL_SUBTASK_DEPENDENCY: "子任务依赖存在环。",
-      TOO_MANY_TESTCASES: "测试点数量过多，请联系管理员。"
+      TOO_MANY_TESTCASES: "测试点数量过多，请联系管理员。",
+      INVALID_COMMUNICATION_TARGETS: "请至少配置一个通信角色。",
+      TOO_MANY_COMMUNICATION_TARGETS: "通信角色数量 {1} 超过上限 {2}。",
+      INVALID_COMMUNICATION_TARGET: "第 {1} 个通信角色配置无效。",
+      INVALID_COMMUNICATION_TARGET_ID: "第 {1} 个通信角色的标识 {2} 无效（仅支持字母、数字、下划线、短横线）。",
+      DUPLICATE_COMMUNICATION_TARGET_ID: "通信角色标识 {1} 重复。",
+      INVALID_COMMUNICATION_TARGET_NAME: "第 {1} 个通信角色的名称无效。",
+      INVALID_COMMUNICATION_CONFIG: "通信运行配置无效。",
+      INVALID_COMMUNICATION_MODE: "通信运行模式 {1} 无效。",
+      INVALID_COMMUNICATION_TIME_ACCOUNTING: "时间统计方式 {1} 无效。",
+      INVALID_COMMUNICATION_PROCESSES: "请至少配置一个要运行的进程。",
+      TOO_MANY_COMMUNICATION_PROCESSES: "进程数量 {1} 超过上限 {2}。",
+      INVALID_COMMUNICATION_PROCESS_TARGET: "第 {1} 个进程引用了不存在的角色 {2}。",
+      INVALID_MANAGER: "未配置管理器。",
+      INVALID_MANAGER_COMPILE_AND_RUN_OPTIONS: "管理器编译选项无效。",
+      INVALID_MANAGER_LANGUAGE: "管理器语言无效。",
+      NO_SUCH_MANAGER_FILE: "管理器文件 {1} 不存在。",
+      INVALID_TIME_LIMIT_MANAGER: "管理器的时间限制无效。",
+      INVALID_MEMORY_LIMIT_MANAGER: "管理器的空间限制无效。",
+      TIME_LIMIT_TOO_LARGE_MANAGER: "管理器的时间限制 {1} ms 过大，请联系管理员。",
+      MEMORY_LIMIT_TOO_LARGE_MANAGER: "管理器的空间限制 {1} MiB 过大，请联系管理员。"
     }
   },
   edit_raw: {
@@ -80,6 +103,7 @@ return {
   meta: {
     time_limit: "时间限制",
     memory_limit: "内存限制",
+    full_score: "题目满分",
     input_file: "输入文件",
     output_file: "输出文件",
     use_standard_io: "使用标准输入输出",
@@ -128,11 +152,31 @@ return {
     filename: "文件",
     filename_no_file: "无文件"
   },
+  communication: {
+    targets: "提交角色（多文件）",
+    add_target: "添加角色",
+    target_id: "角色标识 (ID)",
+    target_name: "显示名称",
+    mode: "运行模式",
+    modes: {
+      sequential: "串行多阶段（每阶段销毁沙箱）",
+      parallel: "并发多进程"
+    },
+    time_accounting: "时间统计方式",
+    time_accountings: {
+      sum: "各进程 CPU 累加",
+      max: "取单进程最大值"
+    },
+    processes: "进程实例列表",
+    add_process: "添加进程",
+    manager: "通信管理器 (Manager)"
+  },
   subtasks: {
     auto_testcases: "由数据文件自动检测测试点（自动匹配 <code>.in</code> 与 <code>.out</code> 文件）",
     auto_testcases_no_output: "由数据文件自动检测测试点（自动匹配 <code>.in</code> 文件）",
     cannot_detect_testcases_from_testdata: "无法从测试数据中检测测试点",
     subtask: "子任务",
+    points: "分值",
     single_subtask: "单个子任务",
     subtask_testcases_count: "{count} 测试点",
     subtask_type: {

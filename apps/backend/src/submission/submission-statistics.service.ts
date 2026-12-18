@@ -52,7 +52,7 @@ const submissionStatisticsFields: Record<SubmissionStatisticsType, SubmissionSta
 type SubmissionStatisticsCache = [submissionId: number, submitterId: number, fieldValue: number];
 const REDIS_KEY_SUBMISSION_STATISTICS = "submission-statistics:%d:%s";
 
-const REDIS_KEY_SUBMISSION_SCORE_STATISTICS = "submission-score-statistics:%d";
+const REDIS_KEY_SUBMISSION_SCORE_STATISTICS = "submission-score-statistics:v2:%d";
 
 // Only top 100 users' submissions will be in the statistics
 const SUBMISSION_STATISTICS_TOP_COUNT = 100;
@@ -140,11 +140,11 @@ export class SubmissionStatisticsService {
   }
 
   /**
-   * Return how many submissions with each score (0 ~ 100) are there.
+   * Return how many submissions with each score are there.
    */
-  async querySubmissionScoreStatistics(problem: ProblemEntity): Promise<number[]> {
+  async querySubmissionScoreStatistics(problem: ProblemEntity): Promise<Record<string, number>> {
     const key = REDIS_KEY_SUBMISSION_SCORE_STATISTICS.format(problem.id);
-    const cachedResult = await this.parseFromRedis<number[]>(key);
+    const cachedResult = await this.parseFromRedis<Record<string, number>>(key);
     if (cachedResult) return cachedResult;
 
     const queryResult: { score: string; count: string }[] = await this.connection
@@ -156,8 +156,8 @@ export class SubmissionStatisticsService {
       .andWhere("submission.score IS NOT NULL")
       .groupBy("submission.score")
       .getRawMany();
-    const result = new Array(101).fill(0);
-    for (const item of queryResult) result[item.score] = Number(item.count);
+    const result: Record<string, number> = {};
+    for (const item of queryResult) result[String(item.score)] = Number(item.count);
 
     await this.redisService.cacheSet(key, JSON.stringify(result));
 

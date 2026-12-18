@@ -982,6 +982,8 @@ export default defineRoute(async request => {
           return import("./types/InteractionProblemSubmissionView");
         case "SubmitAnswer":
           return import("./types/SubmitAnswerProblemSubmissionView");
+        case "Communication":
+          return import("./types/CommunicationProblemSubmissionView");
       }
     })()
   ).default;

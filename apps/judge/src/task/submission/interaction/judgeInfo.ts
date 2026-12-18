@@ -23,6 +23,11 @@ export interface TestcaseConfig {
 
 export interface JudgeInfoInteraction {
   /*
+   * The full score of this problem (defaults to 100)
+   */
+  fullScore?: number;
+
+  /*
    * The default time / memory limit
    * One is ignored in a subtask if the it defined its own default
    */

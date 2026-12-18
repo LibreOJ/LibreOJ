@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Menu } from "semantic-ui-react";
 import { observer } from "mobx-react";
 import type * as Monaco from "monaco-editor";
@@ -48,6 +48,17 @@ let TabbedEditor: React.FC<TabbedEditorProps> = props => {
   const [currentTabIndex, setCurrentTabIndex] = useState(0);
   const refCurrentTabIndex = useRef(currentTabIndex);
   refCurrentTabIndex.current = currentTabIndex;
+
+  const languagesKey = props.tabs.map(tab => tab.language || "").join("\0");
+  useEffect(() => {
+    if (!refTabStates.current || !window["Monaco"]) return;
+    const monaco = window["Monaco"] as typeof Monaco;
+    props.tabs.forEach((tab, i) => {
+      if (refTabStates.current[i]?.model && tab.language) {
+        monaco.editor.setModelLanguage(refTabStates.current[i].model, tab.language);
+      }
+    });
+  }, [languagesKey]);
 
   function editorDidMount(editor: Monaco.editor.IStandaloneCodeEditor) {
     refTabStates.current = props.tabs.map((tab, i) => {

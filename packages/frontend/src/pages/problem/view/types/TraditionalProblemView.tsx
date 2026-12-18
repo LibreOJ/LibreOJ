@@ -87,6 +87,7 @@ let TraditionalProblemSubmitView: React.FC<TraditionalProblemSubmitViewProps> = 
     <>
       <SubmitViewFrame
         {...props}
+        fullScore={props.judgeInfo.fullScore}
         showSkipSamples={props.judgeInfo.runSamples}
         mainContent={
           <SubmitViewFrame.EditorWrapper>

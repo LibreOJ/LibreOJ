@@ -18,6 +18,7 @@
     "format": "prettier --write \"src/**/*.ts\" \"native/**/*.mjs\"",
     "lint": "eslint src --ext ts --cache",
     "start": "node -r @swc-node/register index.mjs",
+    "test": "node --test test/*.test.cjs test/*.test.mjs",
     "test:native": "node native/builtin_checkers/smoke-test.mjs && node native/fs_native/smoke-test.mjs"
   },
   "config": {

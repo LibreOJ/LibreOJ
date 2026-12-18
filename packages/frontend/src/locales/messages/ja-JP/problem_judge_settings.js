@@ -31,12 +31,17 @@ return {
       NO_TESTCASES: "[TBT] No testcases.",
       SUBTASK_HAS_NO_TESTCASES: "[TBT] Subtask {1} has no testcases.",
       INVALID_SCORING_TYPE: "[TBT] Unknown error.",
-      INVALID_POINTS_SUBTASK: "[TBT] Subtask {1}'s percentage points {2} is invalid.",
-      INVALID_POINTS_TESTCASE: "[TBT] Subtask {1}'s testcase {2}'s percentage points {2} is invalid.",
-      POINTS_SUM_UP_TO_LARGER_THAN_100_SUBTASKS:
-        "[TBT] The sum of all subtasks' points is {1}, exceeding the full points 100.",
-      POINTS_SUM_UP_TO_LARGER_THAN_100_TESTCASES:
-        "[TBT] The sum of subtask {1}'s all testcases' points is {2}, exceeding the full points 100.",
+      INVALID_FULL_SCORE: "[TBT] The full score {1} is invalid.",
+      INVALID_POINTS_SUBTASK: "[TBT] Subtask {1}'s points {2} is invalid.",
+      INVALID_POINTS_TESTCASE: "[TBT] Subtask {1}'s testcase {2}'s points {3} is invalid.",
+      POINTS_SUM_UP_TO_LARGER_THAN_FULL_SCORE_SUBTASKS:
+        "[TBT] The sum of all subtasks' points is {1}, exceeding the full score {2}.",
+      POINTS_SUM_LESS_THAN_FULL_SCORE_SUBTASKS:
+        "[TBT] The sum of all subtasks' points is {1}, less than the full score {2}.",
+      POINTS_SUM_UP_TO_LARGER_THAN_SUBTASK_TESTCASES:
+        "[TBT] The sum of subtask {1}'s testcases' points is {2}, exceeding the subtask full score {3}.",
+      POINTS_SUM_LESS_THAN_SUBTASK_TESTCASES:
+        "[TBT] The sum of subtask {1}'s testcases' points is {2}, less than the subtask full score {3}.",
       INVALID_DEPENDENCY: "[TBT] Subtask {1}'s dependency subtask ID {2} is invalid",
       NO_SUCH_INPUT_FILE: "[TBT] Input file {3} referenced by subtask {1}'s testcase {2} doesn't exist.",
       NO_SUCH_OUTPUT_FILE: "[TBT] Output file {3} referenced by subtask {1}'s testcase {2} doesn't exist.",
@@ -68,7 +73,28 @@ return {
       INVALID_EXTRA_SOURCE_FILES_DST: "[TBT] Extra source files {3}'s destination filename is invalid.",
       NO_SUCH_EXTRA_SOURCE_FILES_SRC: "[TBT] Extra source files {3} doesn't exist.",
       CYCLICAL_SUBTASK_DEPENDENCY: "[TBT] Cyclical subtask dependency.",
-      TOO_MANY_TESTCASES: "[TBT] Too many testcases, please contact the admin."
+      TOO_MANY_TESTCASES: "[TBT] Too many testcases, please contact the admin.",
+      INVALID_COMMUNICATION_TARGETS: "[TBT] At least one communication target is required.",
+      TOO_MANY_COMMUNICATION_TARGETS: "[TBT] Too many communication targets ({1}, max {2}).",
+      INVALID_COMMUNICATION_TARGET: "[TBT] Communication target {1} is invalid.",
+      INVALID_COMMUNICATION_TARGET_ID: "[TBT] Communication target {1}'s ID {2} is invalid.",
+      DUPLICATE_COMMUNICATION_TARGET_ID: "[TBT] Duplicate communication target ID {1}.",
+      INVALID_COMMUNICATION_TARGET_NAME: "[TBT] Communication target {1}'s name is invalid.",
+      INVALID_COMMUNICATION_CONFIG: "[TBT] Invalid communication configuration.",
+      INVALID_COMMUNICATION_MODE: "[TBT] Invalid communication mode {1}.",
+      INVALID_COMMUNICATION_TIME_ACCOUNTING: "[TBT] Invalid time accounting mode {1}.",
+      INVALID_COMMUNICATION_PROCESSES: "[TBT] At least one process is required.",
+      TOO_MANY_COMMUNICATION_PROCESSES: "[TBT] Too many processes ({1}, max {2}).",
+      INVALID_COMMUNICATION_PROCESS_TARGET: "[TBT] Process {1} references unknown target {2}.",
+      INVALID_MANAGER: "[TBT] Manager is not configured.",
+      INVALID_MANAGER_COMPILE_AND_RUN_OPTIONS: "[TBT] Invalid manager compile options.",
+      INVALID_MANAGER_LANGUAGE: "[TBT] Invalid manager language.",
+      NO_SUCH_MANAGER_FILE: "[TBT] The manager file {1} doesn't exist.",
+      INVALID_TIME_LIMIT_MANAGER: "[TBT] Invalid time limit for manager.",
+      INVALID_MEMORY_LIMIT_MANAGER: "[TBT] Invalid memory limit for manager.",
+      TIME_LIMIT_TOO_LARGE_MANAGER: "[TBT] The time limit for manager {1} ms is too large, please contact the admin.",
+      MEMORY_LIMIT_TOO_LARGE_MANAGER:
+        "[TBT] The memory limit for manager {1} MiB is too large, please contact the admin."
     }
   },
   edit_raw: {
@@ -86,6 +112,7 @@ return {
   meta: {
     time_limit: "時間制限",
     memory_limit: "メモリ制限",
+    full_score: "満点",
     input_file: "入力ファイル",
     output_file: "出力ファイル",
     use_standard_io: "標準入出力を使用する",
@@ -136,12 +163,32 @@ return {
     filename: "[TBT] File",
     filename_no_file: "[TBT] No file"
   },
+  communication: {
+    targets: "[TBT] Targets (Submission Files)",
+    add_target: "[TBT] Add Target",
+    target_id: "[TBT] Target ID",
+    target_name: "[TBT] Display Name",
+    mode: "[TBT] Execution Mode",
+    modes: {
+      sequential: "[TBT] Sequential (Multi-pass)",
+      parallel: "[TBT] Parallel (Multi-process)"
+    },
+    time_accounting: "[TBT] Time Accounting",
+    time_accountings: {
+      sum: "[TBT] Sum of CPU time",
+      max: "[TBT] Max per process"
+    },
+    processes: "[TBT] Processes",
+    add_process: "[TBT] Add Process",
+    manager: "[TBT] Manager"
+  },
   subtasks: {
     auto_testcases:
       "[TBT] Detect testcases from testdata files (Match <code>.in</code> and <code>.out</code> files automatically)",
     auto_testcases_no_output: "[TBT] Detect testcases from testdata files (Match <code>.in</code> files automatically)",
     cannot_detect_testcases_from_testdata: "[TBT] Cannot detect testcases from testdata",
     subtask: "サブタスク",
+    points: "配点",
     single_subtask: "シングルサブタスク",
     subtask_testcases_count: "{count}",
     subtask_type: {

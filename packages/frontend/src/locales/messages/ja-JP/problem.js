@@ -14,7 +14,8 @@ return {
   type: {
     Traditional: "Batch",
     Interaction: "[TBT] Interaction",
-    SubmitAnswer: "[TBT] Submit Answer"
+    SubmitAnswer: "[TBT] Submit Answer",
+    Communication: "[TBT] Communication"
   },
   statistic: {
     submissions: "提出",

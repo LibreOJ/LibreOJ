@@ -38,6 +38,7 @@ import { LockService } from "../redis/lock.service";
 import { SubmissionService } from "../submission/submission.service";
 import { AuditLogObjectType, AuditService } from "../audit/audit.service";
 import { ProblemTypeFactoryService } from "../problem-type/problem-type-factory.service";
+import { normalizeStoredPoints } from "../problem-type/common/meta-and-subtasks";
 import { FileEntity } from "../file/file.entity";
 import { escapeLike } from "../database/database.utils";
 import { FileUploadInfoDto, SignedFileUploadRequestDto } from "../file/dto";
@@ -55,10 +56,8 @@ export enum ProblemPermissionLevel {
   Write = 2
 }
 
-/**
- * See `ProblemService.getPreprocessedJudgeInfo()`
- */
-const REDIS_KEY_PROBLEM_PREPROCESSED_JUDGE_INFO = "problem-preprocessed-judge-info-and-submittable:%d";
+const preferPercentages = process.env.LIBREOJ_LEGACY_PERCENTAGE_POINTS === "1";
+const REDIS_KEY_PROBLEM_PREPROCESSED_JUDGE_INFO = "problem-preprocessed-judge-info-and-submittable:v2:%d";
 
 @Injectable()
 export class ProblemService {
@@ -132,6 +131,7 @@ export class ProblemService {
       id: problem.id,
       displayId: problem.displayId,
       type: problem.type,
+      fullScore: problem.fullScore ?? 100,
       publicTime: problem.publicTime,
       isPublic: problem.isPublic,
       ownerId: problem.ownerId,
@@ -377,6 +377,7 @@ export class ProblemService {
       problem.isPublic = false;
       problem.ownerId = owner.id;
       problem.locales = statement.localizedContents.map(localizedContent => localizedContent.locale);
+      problem.fullScore = 100;
       problem.submissionCount = 0;
       problem.acceptedSubmissionCount = 0;
       await transactionalEntityManager.save(problem);
@@ -498,9 +499,17 @@ export class ProblemService {
       problemId: problem.id
     });
 
-    problemJudgeInfo.judgeInfo = judgeInfo;
+    // Persist the unit marker even when the editor omits the default full score.
+    problemJudgeInfo.judgeInfo = { ...judgeInfo, fullScore: judgeInfo.fullScore ?? 100 };
     problemJudgeInfo.submittable = submittable;
-    await this.problemJudgeInfoRepository.save(problemJudgeInfo);
+    const newFullScore = judgeInfo.fullScore ?? 100;
+    await this.connection.transaction("READ COMMITTED", async transactionalEntityManager => {
+      await transactionalEntityManager.save(problemJudgeInfo);
+      if (problem.fullScore !== newFullScore) {
+        problem.fullScore = newFullScore;
+        await transactionalEntityManager.save(problem);
+      }
+    });
 
     await this.redisService.cacheDelete(REDIS_KEY_PROBLEM_PREPROCESSED_JUDGE_INFO.format(problem.id));
 
@@ -536,7 +545,9 @@ export class ProblemService {
 
   async getProblemJudgeInfo(problem: ProblemEntity): Promise<[judgeInfo: ProblemJudgeInfo, submittable: boolean]> {
     const problemJudgeInfo = await this.problemJudgeInfoRepository.findOneBy({ problemId: problem.id });
-    return [problemJudgeInfo.judgeInfo, problemJudgeInfo.submittable];
+    const judgeInfo = problemJudgeInfo.judgeInfo as ProblemJudgeInfo;
+    if (problem.type !== ProblemType.Communication) normalizeStoredPoints(judgeInfo, preferPercentages);
+    return [judgeInfo, problemJudgeInfo.submittable];
   }
 
   /**
@@ -549,16 +560,16 @@ export class ProblemService {
     problem: ProblemEntity
   ): Promise<[judgeInfo: ProblemJudgeInfo, submittable: boolean]> {
     const key = REDIS_KEY_PROBLEM_PREPROCESSED_JUDGE_INFO.format(problem.id);
-    const cachedResult: [judgeInfo: ProblemJudgeInfo, submittable: boolean] = JSON.parse(
+    const cached: { preferPercentages: boolean; result: [ProblemJudgeInfo, boolean] } = JSON.parse(
       await this.redisService.cacheGet(key)
     );
-    if (cachedResult) return cachedResult;
+    if (cached?.preferPercentages === preferPercentages) return cached.result;
 
     const [judgeInfo, submittable] = await this.getProblemJudgeInfo(problem);
     const preprocessed = this.problemTypeFactoryService
       .type(problem.type)
       .preprocessJudgeInfo(judgeInfo, await this.getProblemFiles(problem, ProblemFileType.TestData));
-    await this.redisService.cacheSet(key, JSON.stringify([preprocessed, submittable]));
+    await this.redisService.cacheSet(key, JSON.stringify({ preferPercentages, result: [preprocessed, submittable] }));
 
     return [preprocessed, submittable];
   }
@@ -1083,6 +1094,7 @@ export class ProblemService {
   async changeProblemType(problem: ProblemEntity, type: ProblemType): Promise<boolean> {
     if (await this.submissionService.problemHasAnySubmission(problem)) return false;
     problem.type = type;
+    problem.fullScore = 100;
     await this.connection.transaction("READ COMMITTED", async transactionalEntityManager => {
       await transactionalEntityManager.save(problem);
       await transactionalEntityManager.update(

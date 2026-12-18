@@ -44,7 +44,6 @@ CodeLanguageAndOptions = observer(CodeLanguageAndOptions);
 export default Object.assign(CodeLanguageAndOptions, {
   getDefault: () => ({
     language: getPreferredCodeLanguage(),
-    code: "",
     compileAndRunOptions: getPreferredCompileAndRunOptions(getPreferredCodeLanguage())
   })
 });

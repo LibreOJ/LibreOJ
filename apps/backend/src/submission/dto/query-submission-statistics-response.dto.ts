@@ -18,6 +18,9 @@ export class QuerySubmissionStatisticsResponseDto {
   @ApiProperty()
   count?: number;
 
-  @ApiProperty({ type: [Number], minLength: 101, maxLength: 101 })
-  scores?: number[];
+  @ApiProperty({ type: "object", additionalProperties: { type: "number" } })
+  scores?: Record<string, number>;
+
+  @ApiProperty()
+  fullScore?: number;
 }

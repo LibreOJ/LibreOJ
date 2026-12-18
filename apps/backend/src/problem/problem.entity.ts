@@ -10,7 +10,8 @@ import { Locale } from "../common/locale.type";
 export enum ProblemType {
   Traditional = "Traditional",
   Interaction = "Interaction",
-  SubmitAnswer = "SubmitAnswer"
+  SubmitAnswer = "SubmitAnswer",
+  Communication = "Communication"
 }
 
 @Entity("problem")
@@ -33,6 +34,9 @@ export class ProblemEntity {
    */
   @Column({ type: "enum", enum: ProblemType })
   type: ProblemType;
+
+  @Column({ type: "integer", default: 100 })
+  fullScore: number;
 
   @Column({ type: "boolean" })
   isPublic: boolean;

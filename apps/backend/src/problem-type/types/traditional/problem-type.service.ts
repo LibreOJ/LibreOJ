@@ -93,6 +93,7 @@ export class ProblemTypeTraditionalService
     restrictProperties(judgeInfo, [
       "timeLimit",
       "memoryLimit",
+      "fullScore",
       "fileIo",
       "runSamples",
       "subtasks",

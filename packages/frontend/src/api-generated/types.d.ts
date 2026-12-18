@@ -40,7 +40,7 @@ declare namespace ApiTypes {
   }
   export interface ChangeProblemTypeRequestDto {
     problemId: number;
-    type: "Traditional" | "Interaction" | "SubmitAnswer";
+    type: "Traditional" | "Interaction" | "SubmitAnswer" | "Communication";
   }
   export interface ChangeProblemTypeResponseDto {
     error?: "NO_SUCH_PROBLEM" | "PERMISSION_DENIED" | "PROBLEM_HAS_SUBMISSION";
@@ -76,7 +76,7 @@ declare namespace ApiTypes {
     groupId?: number;
   }
   export interface CreateProblemRequestDto {
-    type: "Traditional" | "Interaction" | "SubmitAnswer";
+    type: "Traditional" | "Interaction" | "SubmitAnswer" | "Communication";
     statement: ApiTypes.ProblemStatementDto;
   }
   export interface CreateProblemResponseDto {
@@ -680,7 +680,8 @@ declare namespace ApiTypes {
   export interface ProblemMetaDto {
     id: number;
     displayId?: number;
-    type: "Traditional" | "Interaction" | "SubmitAnswer";
+    type: "Traditional" | "Interaction" | "SubmitAnswer" | "Communication";
+    fullScore: number;
     isPublic: boolean;
     publicTime: string; // date-time
     ownerId: number;
@@ -870,7 +871,8 @@ declare namespace ApiTypes {
     error?: "NO_SUCH_PROBLEM" | "PERMISSION_DENIED" | "TAKE_TOO_MANY";
     submissions?: ApiTypes.SubmissionMetaDto[];
     count?: number;
-    scores?: number[];
+    scores?: { [key: string]: number };
+    fullScore?: number;
   }
   export interface QueryUserMigrationInfoRequestDto {
     email?: string;

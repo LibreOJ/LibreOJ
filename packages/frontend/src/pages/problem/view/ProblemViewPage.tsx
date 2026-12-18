@@ -822,6 +822,8 @@ async function getProblemTypeView(type: ProblemType): Promise<ProblemTypeView<an
           return import("./types/InteractionProblemView");
         case ProblemType.SubmitAnswer:
           return import("./types/SubmitAnswerProblemView");
+        case ProblemType.Communication:
+          return import("./types/CommunicationProblemView");
       }
     })()
   ).default;
